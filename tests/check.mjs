@@ -5,17 +5,25 @@ import chat from '../api/chat.mjs';
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
 const storage=new Map();
 const noop=()=>{};
-function app(puter){
+function app(puter,locked=false){
  const ctx=new Proxy({createRadialGradient:()=>({addColorStop:noop})},{get:(o,k)=>o[k]||noop});
  const el=()=>({dataset:{},style:{},value:'',getContext:()=>ctx,close:noop,setAttribute:noop,click(){this.onclick()}});
  const nodes={};
  for(const [,id] of html.matchAll(/ id="?([a-zA-Z]+)[" >]/g))nodes[id]=el();
  const document={addEventListener:noop,getElementById:id=>nodes[id],body:{classList:{add:noop,remove:noop}},querySelectorAll:()=>[],querySelector:el};
  const env=vm.createContext({document,location:{hostname:'test.github.io'},window:{puter},matchMedia:()=>({matches:false}),requestAnimationFrame:noop,cancelAnimationFrame:noop,
-  localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},performance,confirm:()=>true,AbortSignal,AbortController,setTimeout,clearTimeout,
+  localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},performance,confirm:()=>true,AbortSignal,AbortController,setTimeout,clearTimeout,
   fetch:async()=>({json:async()=>({current:{temperature_2m:22},daily:{temperature_2m_min:[14],temperature_2m_max:[24]}})})});
  const run=code=>vm.runInContext(code,env);
- run(html.split('<script>')[1].split('</script>')[0]);
+ env.vault={profile:JSON.parse(storage.get('profile')||'{}'),save:p=>storage.set('profile',JSON.stringify(p)),lock:()=>env.locked=true};
+ if(locked){
+  Object.assign(env,{crypto:globalThis.crypto,TextEncoder,TextDecoder,addEventListener:noop});
+  env.localStorage.removeItem=k=>storage.delete(k);
+  env.location.reload=()=>env.reloaded=true;
+  Object.assign(nodes.gate,{remove:noop,reset:noop});
+  nodes.repeat.select=nodes.password.focus=noop;
+  run(html.split('<script type="module">')[1].split('</script>')[0]);
+ }else run(html.split('function boot(vault){')[1].split('</script>')[0].trim().slice(0,-1));
  return {env,nodes,run};
 }
 let a=app();
@@ -97,7 +105,7 @@ assert.equal(welcome.nodes.enter.hidden,false);
 welcome.run('context={state:"running"};playClip=(buffer,id)=>voiceStarted(id)');
 welcome.nodes.enter.onclick();
 assert.equal(welcome.nodes.mode.textContent,'FALANDO');
-welcome.nodes.back.click();
+welcome.nodes.back.click();assert.equal(welcome.env.locked,true);
 welcome.nodes.enter.onclick();
 assert.equal(count,1);
 assert.equal(welcome.nodes.mode.textContent,'FALANDO');
@@ -117,3 +125,29 @@ assert.equal(sync.nodes.card.hidden,true);
 sync.run("context.currentTime=1;window.tick()");
 assert.equal(sync.nodes.card.hidden,false);
 console.log('OK: deferred card, cancelled playback, mute, audio clock');
+storage.clear();
+storage.set('edith.personal.v1',JSON.stringify({notes:['oldNote'],muted:true}));
+const login=async(a,password,confirm='')=>{
+ a.nodes.password.value=password;
+ a.nodes.repeat.value=confirm;
+ await a.nodes.gate.onsubmit({preventDefault:noop});
+};
+const initial=app(null,true);
+const testPass='example-only';
+await login(initial,testPass,'bad');
+assert.match(initial.nodes.notice.textContent,/coincidem/);
+assert(!initial.nodes.mic.onclick);
+await login(initial,testPass,testPass);
+assert(!storage.has('edith.personal.v1'));
+initial.nodes.command.onsubmit({preventDefault:noop,target:{elements:[{value:'memorize newNote'}],reset:noop}});
+await initial.nodes.back.onclick();
+assert(initial.env.reloaded);
+assert(!/oldNote|newNote|example-only/.test(storage.get('jarvis.vault.v1')));
+const locked=app(null,true);
+await login(locked,'wrong');
+assert.match(locked.nodes.notice.textContent,/negado/);
+assert(!locked.nodes.listen.onclick&&!locked.nodes.send.onclick&&!locked.nodes.menu.onclick);
+await login(locked,testPass);
+locked.nodes.command.onsubmit({preventDefault:noop,target:{elements:[{value:'minhas memórias'}],reset:noop}});
+assert.match(locked.nodes.answer.textContent,/oldNote.*newNote/s);
+console.log('OK: migration, encrypted persistence, lock, wrong and correct passwords');
