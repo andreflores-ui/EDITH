@@ -90,6 +90,7 @@ dialog input:focus-visible{outline:1px solid #51ccff}
 <button id="close" aria-label="Fechar">×</button><b>JARVIS</b>
 <small>CONVERSA</small>
 <form id="command"><input required aria-label="Comando de texto" placeholder="Digite um comando" maxlength="800" autocomplete="off"><button aria-label="Enviar">➜</button></form>
+<button id="newFilm">▷　Criar vídeo em blocos</button>
 <button id="newPost">Instagram · Criar publicação</button>
 <small>VISÃO GERAL</small>
 <button data-cmd="bom dia">☀　Resumo do dia</button>
@@ -163,6 +164,34 @@ dialog input:focus-visible{outline:1px solid #51ccff}
 </details>
 <p id="accountPost" role="status">Nenhuma conta conectada.</p>
 <button disabled id="publish">Publicar no Instagram</button>
+</div></div></dialog>
+<style>
+#film{margin:auto;width:min(94vw,800px);height:auto;max-height:95dvh;max-width:none;border:1px solid #287aa0;border-radius:20px;padding:20px}
+#film .grid{display:grid;grid-template-columns:1fr min(36vw,38dvh);gap:22px;align-items:center}
+#film h2{margin:6px 0 20px;font-size:21px}
+#film textarea{resize:vertical;width:100%;font:16px/1.45 system-ui;padding:12px;background:#031226;border:1px solid #235884;border-radius:10px;color:white;margin:8px 0}
+#film video,#film canvas{width:100%;aspect-ratio:9/16;background:#051125;border-radius:12px;display:block}
+#film #exitFilm{float:right;width:42px;margin:0;justify-content:center;font-size:24px}
+#film #renderFilm,#film a{display:block;text-align:center;background:#63edff;color:#001428;font-weight:bold;text-decoration:none;padding:13px;border-radius:12px;margin:12px 0}
+#film button:disabled{opacity:.48}
+#film #narrate{display:inline;width:auto;accent-color:cyan}
+#film progress{width:100%;accent-color:cyan}
+@media(max-width:650px){#film .grid{display:flex;flex-direction:column;gap:0}#film .grid>div:first-child{width:100%}#film .grid>div:last-child{width:min(70vw,32dvh)}#film textarea{height:110px}}
+</style>
+<dialog id="film" aria-labelledby="filmTitle">
+<button id="exitFilm" aria-label="Fechar vídeos">×</button>
+<h2 id="filmTitle">Vídeo em blocos</h2>
+<div class="grid"><div>
+<label>História · 9 × 16<textarea rows="6" id="story" placeholder="Escreva ou cole a história que quer narrar."></textarea></label>
+<label><input id="narrate" type="checkbox" checked> Narrar com a voz Faber</label>
+<button id="renderFilm">Criar vídeo</button>
+<button hidden id="haltFilm">Cancelar geração</button>
+<progress id="filmProgress" hidden max="1"></progress>
+<p role="status" id="filmInfo"></p>
+<a hidden id="filmLink" download>Baixar vídeo</a>
+</div><div>
+<canvas id="frames" width="540" height="960" aria-label="Animação em blocos"></canvas>
+<video hidden id="movie" controls playsinline></video>
 </div></div></dialog>
 <script type="importmap">{"imports":{"onnxruntime-web":"https://esm.sh/onnxruntime-web@1.18.0?bundle"}}</script>
 <script type="module">
@@ -826,7 +855,7 @@ async function ask(q){
 }
 $('forget').onclick=()=>{
  if(!confirm('Apagar memórias, nome e conversas salvas neste navegador?'))return;
- stop();clips.clear();profile.turns=[];profile.notes=[];profile.name='';$('name').value='';$('card').hidden=true;save();
+ stop();clips.clear();profile.turns=[];profile.notes=[];story.value="";profile.name='';$('name').value='';$('card').hidden=true;save();
 };
 $('clearTasks').onclick=()=>{
  if(confirm('Apagar todas as tarefas?')){stop();clips.clear();profile.tasks=[];save();$('card').hidden=true}
@@ -948,10 +977,149 @@ $('publish').onclick=async()=>{
 };
 function disconnectAfterPost(){$('publish').disabled=true;$('setupPost').open=true}
 
+const film=$('film'),screenFilm=$('frames'),movie=$('movie'),story=$('story'),info=$('filmInfo'),link=$('filmLink'),meter=$('filmProgress');
+let filmUrl='',renderTask=null;
+function recentStory(){
+ const turns=profile.turns.slice().reverse();
+ const match=turns.find(t=>/hist[oó]ri|historinha|conto\b|cap[ií]tulo|roteiro|f[aá]bula|era uma vez/i.test(t.q+' '+t.a));
+ return match?.a||'';
+}
+function clearMovie(){
+ movie.pause();movie.removeAttribute('src');movie.load();movie.hidden=link.hidden=true;
+ screenFilm.hidden=false;link.removeAttribute('href');
+ if(filmUrl){URL.revokeObjectURL(filmUrl);filmUrl=''}
+}
+function filmBusy(b){
+ story.disabled=$('narrate').disabled=b;
+ $('renderFilm').hidden=b;meter.hidden=$('haltFilm').hidden=!b;
+ if(b)meter.value=0;
+}
+function abortFilm(){
+ const task=renderTask;
+ if(!task)return;
+ renderTask=null;task.cancel?.();filmBusy(false);
+ info.textContent='Geração cancelada.';
+}
+function openFilm(text='',auto=false){
+ panel.close();stop();start();$('card').hidden=true;
+ cancelAnimationFrame(frame);
+ if(!film.open)film.showModal();
+ if(!renderTask){
+  clearMovie();
+  story.value=text||recentStory()||story.value;
+  info.textContent=story.value?'Confira o trecho antes de criar o vídeo.':'Cole uma história ou crie uma no chat do JARVIS. Até 1.500 caracteres por vídeo.';
+  if(auto&&story.value.trim())return renderFilm();
+  import('./cinema.mjs').then(({makeFilm,storyboard})=>{
+   if(film.open&&!renderTask&&!filmUrl)makeFilm(screenFilm)(storyboard(story.value||' ')[0]||{line:'',action:'look',place:'vale'},0,4,0,1);
+  }).catch(()=>{info.textContent='Não foi possível carregar o estúdio. Recarregue o JARVIS.'});
+ }
+}
+async function renderFilm(){
+ if(renderTask)return;
+ const text=story.value.trim(),voice=$('narrate').checked;
+ if(!text||text.length>1500){info.textContent='Escolha um trecho de 1 a 1.500 caracteres. O texto foi preservado.';return}
+ if(!window.MediaRecorder||!screenFilm.captureStream){info.textContent='Este navegador não permite gravar a tela de animação. Tente o Chrome atualizado.';return}
+ const task=renderTask={};filmBusy(true);clearMovie();
+ const valid=()=>task===renderTask;
+ let stream,recorder,raf,dest,started=false;
+ const nodes=[];
+ function clean(){
+  cancelAnimationFrame(raf);
+  for(const n of nodes){try{n.stop()}catch{}n.disconnect()}
+  if(recorder?.state==='recording')recorder.stop();
+  stream?.getTracks().forEach(track=>track.stop());
+  dest?.stream.getTracks().forEach(track=>track.stop());
+ }
+ info.textContent='Preparando cenas…';
+ try{
+  unlock();
+  const {makeFilm,storyboard}=await import('./cinema.mjs');
+  if(!valid())return;
+  const draw=makeFilm(screenFilm),scenes=storyboard(text);
+  if(!scenes.length)throw Error();
+  let total=0;
+  const session=voice?await deadline(loadVoice(),90000):null;
+  if(!valid())return;
+  for(const [i,s] of scenes.entries()){
+   s.start=total;
+   if(voice){
+    info.textContent='Narrando cena '+(i+1)+' de '+scenes.length+'…';
+    const job=queue.then(()=>valid()?session.predict(s.line):null);queue=job.catch(()=>{});
+    const blob=await deadline(job,45000);
+    if(!valid())return;
+    s.audio=await context.decodeAudioData(await blob.arrayBuffer());
+    if(!valid())return;
+   }
+   s.length=s.audio?s.audio.duration/tones[profile.tone]+.32:Math.max(1.6,s.line.split(/\s+/).length*.385);
+   total+=s.length;meter.value=.4*(i+1)/scenes.length;
+  }
+  draw(scenes[0],0,scenes[0].length,0,0);
+  stream=screenFilm.captureStream(24);
+  if(voice){
+   await deadline(context.resume(),3500);if(!valid())return;
+   dest=context.createMediaStreamDestination();
+   stream.addTrack(dest.stream.getAudioTracks()[0]);
+  }
+  const mimeType=['video/mp4;codecs=avc1.42E01F'+(voice?',mp4a.40.2':''),'video/webm;codecs=vp8'+(voice?',opus':''),'video/webm','video/mp4'].find(m=>MediaRecorder.isTypeSupported(m));
+  recorder=new MediaRecorder(stream,{...(mimeType?{mimeType}:{}),videoBitsPerSecond:3500000});
+  const chunks=[];
+  const result=await new Promise((resolve,reject)=>{
+   task.cancel=()=>reject(Error('cancel'));
+   recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data)};
+   recorder.onerror=()=>reject(Error('recorder'));
+   recorder.onstop=()=>chunks.length&&finished?resolve(new Blob(chunks,{type:recorder.mimeType||chunks[0].type})):reject(Error('incomplete'));
+   let finished=false;
+   recorder.start();started=true;
+   const clock=()=>voice?context.currentTime:performance.now()/1000;
+   const startTime=clock()+.1;
+   if(voice)for(const s of scenes){
+    const n=context.createBufferSource();n.buffer=s.audio;n.playbackRate.value=tones[profile.tone];n.connect(dest);nodes.push(n);n.start(startTime+s.start+.08);
+   }
+   let i=0,last=-1;
+   function tick(){
+    if(!valid())return;
+    try{
+     const t=Math.max(0,clock()-startTime);
+     if(t>=total){finished=true;recorder.stop();return}
+     if(t-last>.038){
+      while(i+1<scenes.length&&t>=scenes[i+1].start)i++;
+      const s=scenes[i];
+      draw(s,t-s.start,s.length,Math.floor(t/2.35),t);
+      info.textContent='Gravando · '+Math.ceil(total-t)+' s restantes. Mantenha a tela aberta.';
+      meter.value=.4+.6*t/total;last=t;
+     }
+     raf=requestAnimationFrame(tick);
+    }catch(err){reject(err)}
+   }
+   tick();
+  });
+  if(!valid())return;
+  filmUrl=URL.createObjectURL(result);movie.src=link.href=filmUrl;
+  link.download='JARVIS-video.'+(result.type.includes('mp4')?'mp4':'webm');
+  movie.hidden=link.hidden=false;screenFilm.hidden=true;
+  info.textContent='Vídeo pronto. Baixe antes de fechar o estúdio.';
+ }catch{
+  if(valid())info.textContent=voice&&!started?'Não consegui preparar a gravação. Tente sem narração ou confira a conexão.':'Não foi possível gravar. Tente outro navegador.';
+ }finally{
+  clean();
+  if(valid()){renderTask=null;filmBusy(false)}
+ }
+}
+$('newFilm').onclick=()=>openFilm();
+$('renderFilm').onclick=renderFilm;
+$('haltFilm').onclick=abortFilm;
+$('exitFilm').onclick=()=>film.close();
+film.onclose=()=>{abortFilm();clearMovie();if(active){cancelAnimationFrame(frame);paint(performance.now())}};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&renderTask){abortFilm();info.textContent='Gravação interrompida ao sair da tela. Toque em Criar vídeo para recomeçar.'}});
+
 function run(raw){
  raw=raw.trim().replace(/^jarvis[,\s]+/i,'').slice(0,800);if(!raw)return;
  panel.close();start();stop();
  const q=raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[.!?]+$/,'').trim();
+ if(/^(?:(?:cria|crie|criar|faz|faca|fazer|gera|gere|gerar|monte|monta|produza)\s+(?:um |o )?)?video\b/.test(q)||/^transform[ae].*em (um )?video/.test(q)){
+  const explicit=raw.match(/v[ií]deo\s*[:—-]\s*(.+)/is);
+  return openFilm(explicit?.[1]||'',q!=='video');
+ }
  const post=raw.match(/^(?:crie|criar|faça|fazer|prepare|preparar|monte|montar)\s+(?:um[a]?\s+)?(?:post(?:agem)?|publica[çc][ãa]o)(?:\s+(?:no|para o|pro) Instagram)?(?:\s+(?:sobre\s+)?(.+))?$/i);
  if(post||q==='instagram')return openPost(post?.[1]||'');
  const d=day();
