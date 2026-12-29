@@ -13,7 +13,7 @@ async function fixture(password,plain){
  return JSON.stringify({salt:[...salt],iv:[...iv],data:[...new Uint8Array(data)]});
 }
 const loginScript=html.split('<script type="module">')[1].split('</script>')[0].replace(/const fixedGate=.*?;/,'const fixedGate='+await fixture(testPass,'JARVIS')+';')
- .replace(/const voiceGate=.*?;/,'const voiceGate='+await fixture('teste de voz 42',testPass)+';');
+ .replace(/const voiceGate=.*?;/,'const voiceGate='+await fixture('teste curto',testPass)+';');
 const storage=new Map();
 const noop=()=>{};
 function app(puter,locked=false,SpeechRecognition){
@@ -265,10 +265,39 @@ assert(!voiceApp.nodes.mic.onclick);
 voiceApp.nodes.speakKey.click();
 const canceled=recognition;
 voiceApp.nodes.speakKey.click();
-await canceled.onresult({results:[[{transcript:'teste de voz 42'}]]});
+await canceled.onresult({results:[[{transcript:'teste curto'}]]});
 assert(!voiceApp.nodes.mic.onclick);
-await speak('Jarvis, teste de voz quarenta e dois!');
+await speak('teste curto 42');
+assert(!voiceApp.nodes.mic.onclick);
+await speak('Teste curto!');
 assert(voiceApp.nodes.mic.onclick);
 assert.equal(voiceApp.nodes.password.value,'');
 assert(locked.nodes.speakKey.hidden);
-console.log('OK: voice gate, wrong phrase, cancel, fallback and spoken number');
+console.log('OK: voice gate, wrong phrase, cancel, fallback and exact phrase');
+let finalResult;
+class PausableMic extends MockRecognition{
+ stop(){return this.onresult({results:[Object.assign([{transcript:finalResult}],{isFinal:true})]})}
+ abort(){}
+}
+const micApp=app(null,true,PausableMic);
+micApp.nodes.speakKey.click();
+assert.equal(micApp.nodes.stopGate.hidden,false);
+finalResult='teste curto';
+await micApp.nodes.stopGate.onclick();
+assert(micApp.nodes.listen.onclick);
+micApp.nodes.panel.showModal=()=>micApp.env.settingsShown=true;
+micApp.nodes.listen.click();
+assert.equal(micApp.nodes.stopTalk.hidden,false);
+assert.equal(micApp.nodes.stopTalk.textContent,'Parar de falar');
+recognition.onresult({results:[Object.assign([{transcript:'configura'}],{isFinal:false})]});
+assert(!micApp.env.settingsShown);
+finalResult='configurações';
+micApp.nodes.stopTalk.click();
+assert(micApp.env.settingsShown);
+assert(micApp.nodes.stopTalk.hidden);
+sync.run('voiceStarted(version)');
+assert.equal(sync.nodes.stopTalk.textContent,'Parar JARVIS');
+sync.nodes.stopTalk.click();
+assert.equal(sync.run('speaking'),false);
+assert(sync.nodes.stopTalk.hidden);
+console.log('OK: microphone stop submits final words and speech interruption works');
