@@ -90,6 +90,7 @@ dialog input:focus-visible{outline:1px solid #51ccff}
 <button id="close" aria-label="Fechar">×</button><b>JARVIS</b>
 <small>CONVERSA</small>
 <form id="command"><input required aria-label="Comando de texto" placeholder="Digite um comando" maxlength="800" autocomplete="off"><button aria-label="Enviar">➜</button></form>
+<button id="newPost">Instagram · Criar publicação</button>
 <small>VISÃO GERAL</small>
 <button data-cmd="bom dia">☀　Resumo do dia</button>
 <button data-cmd="hora">◷　Data e hora</button>
@@ -127,6 +128,42 @@ dialog input:focus-visible{outline:1px solid #51ccff}
 <small>SISTEMA</small><button id="toggle"></button><button id="screen">⛶　Tela cheia</button>
 <small>CONVERSAS RECENTES</small><p id="history">Nenhum comando.</p>
 </dialog>
+<style>
+#studio{margin:auto;width:min(94vw,840px);height:auto;max-height:94dvh;max-width:none;border:1px solid #287aa0;border-radius:19px;padding:20px}
+#studio .layout{display:grid;grid-template-columns:1fr 1fr;gap:20px;align-items:start}
+#studio canvas{width:100%;height:auto;border-radius:12px;display:block;margin-top:8px}
+#studio textarea,#studio input:not([type=file]),#studio select{width:100%;background:#041527;color:white;font:16px system-ui;padding:10px;margin:5px 0;border:1px solid #266286;border-radius:9px;resize:vertical}
+#studio button{justify-content:center;background:#0d354e}
+#studio #publish{color:#012338;background:#61eafb;font-weight:bold}
+#studio button:disabled{opacity:.45}
+#studio #exitStudio{margin:0;width:42px;float:right;font-size:22px}
+#studio summary{cursor:pointer;padding:10px 0}
+#studio h2{margin:6px 0 20px;font-size:21px}
+#studio p{margin:6px 0}
+@media(max-width:670px){#studio .layout{display:flex;flex-direction:column;gap:8px}#studio .layout>div{width:100%}#studio canvas{max-width:260px;margin:auto}}
+</style>
+<dialog id="studio" aria-labelledby="studioTitle">
+<button id="exitStudio" aria-label="Fechar editor">×</button>
+<h2 id="studioTitle">Instagram · Novo post</h2>
+<div class="layout"><div>
+<label>Tema da publicação<input id="idea" maxlength="280" placeholder="Ex. Natal em família"></label>
+<button id="compose">Criar arte e legenda com IA</button>
+<label>Título na imagem<input id="headline" maxlength="72" placeholder="Opcional para fotos"></label>
+<label>Estilo<select id="stylePost"><option>Noite azul</option><option>Pôr do sol</option><option>Jardim</option></select></label>
+<label>Foto opcional<input type="file" id="photo" accept="image/jpeg,image/png,image/webp"></label>
+<button id="noPhoto" hidden>Remover foto</button>
+<label>Legenda<textarea id="caption" rows="4" maxlength="2200"></textarea></label>
+<p id="draftInfo" role="status">A IA recebe apenas o tema. Revise o conteúdo antes de publicar.</p>
+</div><div>
+<canvas id="preview" width="1080" height="1350" aria-label="Prévia do feed"></canvas>
+<details id="setupPost"><summary>Conectar servidor do Instagram</summary>
+<label>Endereço do servidor<input id="hostPost" type="url" placeholder="https://…workers.dev"></label>
+<label>Chave do servidor JARVIS<input id="keyPost" type="password" autocomplete="off" placeholder="Não use a senha do Instagram"></label>
+<button id="checkPost">Verificar conta</button>
+</details>
+<p id="accountPost" role="status">Nenhuma conta conectada.</p>
+<button disabled id="publish">Publicar no Instagram</button>
+</div></div></dialog>
 <script type="importmap">{"imports":{"onnxruntime-web":"https://esm.sh/onnxruntime-web@1.18.0?bundle"}}</script>
 <script type="module">
 const byId=id=>document.getElementById(id);
@@ -794,10 +831,129 @@ $('forget').onclick=()=>{
 $('clearTasks').onclick=()=>{
  if(confirm('Apagar todas as tarefas?')){stop();clips.clear();profile.tasks=[];save();$('card').hidden=true}
 };
+// Instagram: preview is local. Only the explicit confirmation can submit a JPEG.
+const studio=$('studio'),preview=$('preview');
+let photo=null,photoID=0,draftID=0,connection=null,sending=false;
+function drawPost(){
+ const c=preview.getContext('2d'),w=1080,h=1350;
+ const colors=[['#03142f','#2155aa','#6eeeff'],['#541933','#c74332','#ffd485'],['#002629','#086859','#ccf998']][$('stylePost').selectedIndex]||['#03142f','#2155aa','#6eeeff'];
+ const g=c.createLinearGradient(0,h,w,0);
+ colors.forEach((color,i)=>g.addColorStop(i/2,color));
+ c.fillStyle=g;c.fillRect(0,0,w,h);
+ if(photo){
+  const scale=Math.max(w/photo.width,h/photo.height);
+  c.drawImage(photo,(w-photo.width*scale)/2,(h-photo.height*scale)/2,photo.width*scale,photo.height*scale);
+ }else{
+  c.fillStyle=colors[2];c.beginPath();c.arc(824,286,148,0,Math.PI*2);c.fill();
+  c.strokeStyle='#ffffff55';c.lineWidth=2;
+  for(let i=0;i<28;i++){c.beginPath();c.arc(824,286,172+i*19,0,Math.PI*2);c.stroke()}
+  for(let i=0;i<5;i++){
+   c.fillStyle=colors[0]+['44','55','88','bb','ff'][i];c.beginPath();c.moveTo(0,640+i*100);
+   c.bezierCurveTo(420,180+i*190,650,890+i*90,w,420+i*120);c.lineTo(w,h);c.lineTo(0,h);c.fill();
+  }
+ }
+ const title=$('headline').value.trim();
+ if(!title&&photo)return;
+ if(photo){const shade=c.createLinearGradient(0,300,0,h);shade.addColorStop(0,'#0000');shade.addColorStop(1,'#000d');c.fillStyle=shade;c.fillRect(0,0,w,h)}
+ let lines=[];
+ for(let size=116;size>=56;size-=4){
+  c.font='bold '+size+'px Arial';lines=[''];
+  for(const word of (title||'Seu título').split(/\s+/)){
+   const line=(lines.at(-1)+' '+word).trim();
+   if(lines.at(-1)&&c.measureText(line).width>910)lines.push(word);
+   else lines[lines.length-1]=line;
+  }
+  if(lines.length*size>650&&size>56)continue;
+  const y=1190-(lines.length-1)*size*1.1;
+  c.fillStyle=colors[2];c.fillRect(84,y-size-40,118,10);
+  c.fillStyle='white';lines.forEach((line,i)=>c.fillText(line,80,y+i*size*1.1,920));break;
+ }
+}
+function openPost(topic=''){
+ if(sending)return;
+ panel.close();stop();start();$('card').hidden=true;
+ if(topic)$('idea').value=topic;
+ if(!studio.open)studio.showModal();
+ drawPost();
+ if(topic)composePost();
+}
+async function composePost(){
+ const idea=$('idea').value.trim(),info=$('draftInfo');
+ if(!idea){info.textContent='Informe o tema primeiro.';return}
+ const seq=++draftID,id=version;
+ const input=[{role:'system',content:'Escreva em português brasileiro um post de Instagram sobre o tema recebido. Primeira linha apenas título curto de até 55 caracteres. Nas linhas seguintes escreva apenas a legenda, sem rótulos. Não invente datas, nomes ou fatos.'},{role:'user',content:idea}];
+ info.textContent='Criando publicação…';$('compose').disabled=true;
+ let result;
+ try{
+  if(cloud)result=await external(input,id);
+  else if(access)result=await remote({messages:input},access);
+  if(!result?.answer&&!result?.refused&&profile.local&&seq===draftID)result=await local(input);
+ }catch{}
+ if(seq!==draftID)return;
+ $('compose').disabled=false;mode();
+ if(!result?.answer){info.textContent=result?.refused?'Escolha outro tema.':'IA indisponível. Conecte a IA no menu ou preencha os campos.';return}
+ const [title,...body]=result.answer.trim().split(/\n+/);
+ $('headline').value=(body.length?title:idea).replace(/^título:\s*/i,'').slice(0,72);
+ $('caption').value=(body.length?body.join('\n'):title).replace(/^legenda:\s*/i,'').slice(0,2200);
+ info.textContent='Confira a prévia e edite o que desejar.';drawPost();
+}
+$('newPost').onclick=()=>openPost();
+$('compose').onclick=composePost;
+$('exitStudio').onclick=()=>studio.close();
+studio.onclose=()=>{draftID++;$('compose').disabled=false;stop()};
+$('headline').oninput=$('stylePost').onchange=drawPost;
+$('noPhoto').onclick=()=>{photoID++;photo?.close();photo=null;$('photo').value='';$('noPhoto').hidden=true;drawPost()};
+$('photo').onchange=async()=>{
+ const file=$('photo').files[0];if(!file)return;
+ const id=++photoID;
+ try{
+  const img=await createImageBitmap(file);
+  if(id!==photoID){img.close();return}
+  photo?.close();photo=img;$('noPhoto').hidden=false;drawPost();
+ }catch{$('draftInfo').textContent='Não consegui abrir a foto. Tente JPEG ou PNG.'}
+};
+const statusPost=$('accountPost');
+function disconnectPost(){
+ connection=null;$('publish').disabled=true;statusPost.textContent='Nenhuma conta conectada.';
+}
+$('hostPost').oninput=$('keyPost').oninput=disconnectPost;
+async function instagram(server,body){
+ const response=await fetch(server.url,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+server.key},redirect:'error',body:JSON.stringify(body),signal:AbortSignal.timeout(50000)});
+ if(!response.ok)throw Error();
+ return response.json();
+}
+$('checkPost').onclick=async()=>{
+ disconnectPost();
+ const key=$('keyPost').value.trim(),url=$('hostPost').value.trim();
+ if(!/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev\/?$/i.test(url)||key.length<24){statusPost.textContent='Confira o endereço e a chave do servidor.';return}
+ try{
+  const {username,id}=await instagram({key,url},{action:'check'});
+  if(!username||!id||key!==$('keyPost').value.trim()||url!==$('hostPost').value.trim())return;
+  connection={url,key,username,id};$('keyPost').value='';$('setupPost').open=false;
+  statusPost.textContent='Feed de @'+username;$('publish').disabled=false;
+ }catch{statusPost.textContent='Falha ao conectar. Confira o servidor e a autorização da Meta.'}
+};
+$('publish').onclick=async()=>{
+ if(!connection||sending||$('compose').disabled)return;
+ if(!photo&&!$('headline').value.trim()){$('draftInfo').textContent='Inclua uma foto ou um título.';return}
+ const server=connection,caption=$('caption').value.trim();
+ if(!confirm('Publicar esta imagem e legenda agora no feed de @'+server.username+'?'))return;
+ sending=true;$('publish').disabled=true;statusPost.textContent='Publicando…';
+ try{
+  const response=await instagram(server,{action:'publish',id:server.id,caption,image:preview.toDataURL('image/jpeg',.9)});
+  if(!response.media)throw Error();
+  statusPost.textContent='Publicado em @'+server.username+'.';connection=null;
+ }catch{statusPost.textContent='Publicação não confirmada. Confira o feed antes de repetir.';connection=null}
+ finally{sending=false;disconnectAfterPost()}
+};
+function disconnectAfterPost(){$('publish').disabled=true;$('setupPost').open=true}
+
 function run(raw){
  raw=raw.trim().replace(/^jarvis[,\s]+/i,'').slice(0,800);if(!raw)return;
  panel.close();start();stop();
  const q=raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[.!?]+$/,'').trim();
+ const post=raw.match(/^(?:crie|criar|faça|fazer|prepare|preparar|monte|montar)\s+(?:um[a]?\s+)?(?:post(?:agem)?|publica[çc][ãa]o)(?:\s+(?:no|para o|pro) Instagram)?(?:\s+(?:sobre\s+)?(.+))?$/i);
+ if(post||q==='instagram')return openPost(post?.[1]||'');
  const d=day();
  let m;
  if(/^(quem e voce|qual (e )?(o )?seu nome|como voce se chama)$/.test(q))show('JARVIS','Sou o Jarvis, seu assistente pessoal.');
