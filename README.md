@@ -1,6 +1,6 @@
-# EDITH
+# JARVIS
 
-Na tela de abertura, toque em **Ativar por toque**. O primeiro resumo usa o relógio do aparelho e a agenda da EDITH.
+Na tela de abertura, toque em **Ativar por toque**. O primeiro resumo usa o relógio do aparelho e a agenda do JARVIS.
 
 1. Abra **☰**. Em **Meu resumo**, escreva como quer ser chamado. Digite sua cidade, toque em **Buscar cidade** e selecione o resultado. A previsão usa [Open-Meteo](https://open-meteo.com/).
 2. Para falar, toque no microfone. Para digitar, toque no teclado. Experimente “papai chegou”, “anotar estudar às 17 horas”, “lembre que gosto de astronomia” e “minhas memórias”.
@@ -16,7 +16,7 @@ As respostas de IA usam o nome, até 12 notas recentes abreviadas e as últimas 
 
 ## IA externa no GitHub Pages
 
-No menu, escolha **Conectar IA externa** e depois **Entrar no Puter**. A autorização é opcional e a conexão da EDITH termina ao recarregar a página. Apenas modelos marcados com `:free` entram na seleção. A EDITH tenta até três por pergunta quando há falhas temporárias. Ative também a IA no aparelho para continuar quando as cotas acabarem. Não é preciso comprar créditos.
+No menu, escolha **Conectar IA externa** e depois **Entrar no Puter**. A autorização é opcional e a conexão do JARVIS termina ao recarregar a página. Apenas modelos marcados com `:free` entram na seleção. O JARVIS tenta até três por pergunta quando há falhas temporárias. Ative também a IA no aparelho para continuar quando as cotas acabarem. Não é preciso comprar créditos.
 
 O texto das perguntas, nome, notas e contexto recente podem ser compartilhados com o Puter e os provedores escolhidos. Para evitar o envio, fique no modo local.
 
@@ -26,11 +26,11 @@ O site estático funciona por HTTPS, inclusive no GitHub Pages, em navegadores m
 
 Para um administrador elegível, importe o repositório pela Vercel como projeto sem framework, na raiz. Configure as variáveis privadas do servidor e publique de novo.
 
-- `EDITH_ACCESS` é uma senha exclusiva e aleatória de pelo menos 24 caracteres para o painel da EDITH.
+- `EDITH_ACCESS` é uma senha exclusiva e aleatória de pelo menos 24 caracteres para o painel do JARVIS.
 - `GROQ_FREE_KEY` é opcional e deve ser de uma conta Groq no plano gratuito. Não use uma chave paga. O servidor não verifica o plano.
 - `OPENROUTER_API_KEY` é opcional. As requisições usam somente `openrouter/free`, com preço máximo de entrada e saída zero.
 
-Verifique as condições de idade e utilização dos provedores. Não coloque chaves no GitHub nem no navegador. O administrador deve configurar as duas APIs para usar a troca entre elas. No painel, em **Servidor de IA opcional**, use apenas a senha EDITH. Ela vale até fechar ou recarregar a aba.
+Verifique as condições de idade e utilização dos provedores. Não coloque chaves no GitHub nem no navegador. O administrador deve configurar as duas APIs para usar a troca entre elas. No painel, em **Servidor de IA opcional**, use apenas a senha JARVIS. Ela vale até fechar ou recarregar a aba.
 
 Se a Groq atingir o limite, o servidor tenta o OpenRouter e respeita o tempo de espera indicado pelo serviço na mesma instância. Se ambos estiverem indisponíveis, o aparelho assume quando a IA local estiver habilitada. As conversas e o contexto podem ser transmitidos a ambos os provedores nesse modo. Desconecte o servidor para usar só o modelo local.
 
