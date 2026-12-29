@@ -14,6 +14,12 @@ O navegador guarda o perfil, as tarefas, as notas explícitas e até 40 trocas d
 
 As respostas de IA usam o nome, até 12 notas recentes abreviadas e as últimas seis perguntas e respostas, com limite de tamanho. A troca de modelo preserva esse contexto. Não há importação de conversas do ChatGPT.
 
+## IA externa no GitHub Pages
+
+No menu, escolha **Conectar IA externa** e depois **Entrar no Puter**. A autorização é opcional e a conexão da EDITH termina ao recarregar a página. Apenas modelos marcados com `:free` entram na seleção. A EDITH tenta até três por pergunta quando há falhas temporárias. Ative também a IA no aparelho para continuar quando as cotas acabarem. Não é preciso comprar créditos.
+
+O texto das perguntas, nome, notas e contexto recente podem ser compartilhados com o Puter e os provedores escolhidos. Para evitar o envio, fique no modo local.
+
 ## Servidor opcional
 
 O site estático funciona por HTTPS, inclusive no GitHub Pages, em navegadores modernos. A troca entre APIs externas requer um servidor que execute `api/chat.mjs`. O modo local funciona separadamente.

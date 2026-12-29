@@ -7,11 +7,11 @@ const storage=new Map();
 const noop=()=>{};
 function app(){
  const ctx=new Proxy({createRadialGradient:()=>({addColorStop:noop})},{get:(o,k)=>o[k]||noop});
- const el=()=>({style:{},value:'',getContext:()=>ctx,close:noop,setAttribute:noop,click(){this.onclick()}});
+ const el=()=>({dataset:{},style:{},value:'',getContext:()=>ctx,close:noop,setAttribute:noop,click(){this.onclick()}});
  const nodes={};
  for(const [,id] of html.matchAll(/ id="?([a-zA-Z]+)[" >]/g))nodes[id]=el();
  const document={addEventListener:noop,getElementById:id=>nodes[id],body:{classList:{add:noop,remove:noop}},querySelectorAll:()=>[],querySelector:el};
- const env=vm.createContext({document,window:{},matchMedia:()=>({matches:false}),requestAnimationFrame:noop,cancelAnimationFrame:noop,
+ const env=vm.createContext({document,location:{hostname:'test.github.io'},window:{},matchMedia:()=>({matches:false}),requestAnimationFrame:noop,cancelAnimationFrame:noop,
   localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},performance,confirm:()=>true,AbortSignal,AbortController,setTimeout,clearTimeout,
   fetch:async()=>({json:async()=>({current:{temperature_2m:22},daily:{temperature_2m_min:[14],temperature_2m_max:[24]}})})});
  const run=code=>vm.runInContext(code,env);
@@ -54,3 +54,21 @@ await send(process.env.EDITH_ACCESS);assert.equal(calls.length,3);
 global.fetch=async()=>new Response('',{status:503});
 assert.equal((await send(process.env.EDITH_ACCESS)).code,503);
 console.log('OK: greeting, weather, persistent memory, access, quota failover, cooldown and outage');
+const b=app(),sent=[];
+b.env.window.puter={auth:{isSignedIn:()=>true},ai:{
+ listModels:async()=>[{id:'paid'},{id:'bad:free',costs:{input_tokens:5}},{id:'one:free'},{id:'two:free'}],
+ chat:async(messages,{model})=>{
+  sent.push({messages,model});
+  if(model==='one:free')throw {status:429};
+  return {message:{content:'Ok'}};
+ }
+}};
+await b.nodes.online.onclick();
+await b.run("ask('teste')");
+assert.deepEqual(sent.map(x=>x.model),['one:free','two:free']);
+assert.deepEqual(sent[0].messages,sent[1].messages);
+await b.run("ask('novamente')");
+assert.equal(sent.length,3);
+await b.nodes.online.onclick();await b.run("ask('privado')");
+assert.equal(sent.length,3);
+console.log('OK: free-only models, fallback, memory, disconnect');
