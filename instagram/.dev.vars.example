@@ -1,0 +1,3 @@
+IG_TOKEN= # Token do Instagram Login gerado pela Meta
+IG_ACCESS= # Chave exclusiva do servidor com 32 caracteres aleatórios ou mais
+IG_VERSION= # Versão da Graph API indicada pelo app na Meta, no formato vXX.0
