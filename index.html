@@ -84,7 +84,7 @@ dialog input:focus-visible{outline:1px solid #51ccff}
 <small>IA EXTERNA • PUTER</small>
 <p>Somente modelos gratuitos. Ao conectar, as perguntas, o nome, até 12 memórias e 6 trocas recentes poderão ser enviados ao Puter e aos modelos selecionados. Use uma conta autorizada. Não informe chaves nem dados de pagamento.</p>
 <button id="online">Conectar IA externa</button>
-<p id="onlineInfo" role="status">Desconectada. A conexão vale para esta aba até recarregar.</p>
+<p id="onlineInfo" role="status">Ao conectar, o JARVIS tentará reconectar neste navegador até você desconectar.</p>
 <details id="server"><summary>Servidor de IA opcional</summary>
 <p>Para um servidor já configurado. Ao conectar, perguntas, memórias e até seis trocas recentes podem ser enviadas à Groq e ao OpenRouter. A senha só fica nesta aba.</p>
 <input type="password" id="pass" placeholder="Senha do servidor JARVIS" autocomplete="off" aria-label="Senha do servidor">
@@ -379,7 +379,7 @@ $('connect').onclick=async()=>{
  try{
   const info=await remote({check:true},secret);
   if(id!==version)return;
-  $('connection').textContent='Conectado • '+info.providers.join(' → ');cloudState(false,'IA externa do Puter desconectada.');access=secret;$('connect').textContent='Desconectar';
+  $('connection').textContent='Conectado • '+info.providers.join(' → ');rememberCloud(false);cloudState(false,'IA externa do Puter desconectada.');access=secret;$('connect').textContent='Desconectar';
  }catch{$('connection').textContent='Confira a senha e se o servidor está configurado.'}
 };
 const paused=new Map();
@@ -402,6 +402,28 @@ function sdk(){
  }).catch(e=>{sdkPromise=null;throw e});
  return sdkPromise;
 }
+const reconnectKey='jarvis.puter.reconnect';
+function rememberCloud(enabled){
+ try{localStorage.setItem(reconnectKey,enabled?'yes':'no');return true}catch{return false}
+}
+async function reconnect(){
+ try{if(localStorage.getItem(reconnectKey)!=='yes')return}catch{return}
+ const btn=$('online');
+ btn.disabled=true;
+ $('onlineInfo').textContent='Verificando a sessão do Puter…';
+ try{
+  const client=await deadline(sdk(),15000);
+  if(access||localStorage.getItem(reconnectKey)!=='yes')return;
+  if(client.auth.isSignedIn()){
+   cloudState(true,'Puter reconectado neste navegador.');
+  }else{
+   cloudState(false,'Sessão encerrada. Entre no Puter para voltar a usar a IA externa.');
+   btn.dataset.login='yes';btn.textContent='Entrar no Puter';
+  }
+ }catch{cloudState(false,'Não foi possível reconectar agora. Tente novamente ou use a IA local.')}
+ finally{btn.disabled=false}
+}
+const restoring=reconnect();
 function cloudState(on,info){
  cloud=on;
  $('online').textContent=on?'Desconectar IA externa':'Conectar IA externa';
@@ -410,7 +432,7 @@ function cloudState(on,info){
 $('online').onclick=async()=>{
  stop();
  if(cloud){
-  cloudState(false,'IA externa desconectada do JARVIS.');
+  rememberCloud(false);cloudState(false,'Reconexão automática desativada neste navegador.');
   return;
  }
  const btn=$('online');
@@ -427,11 +449,11 @@ $('online').onclick=async()=>{
   if(!available.length)return cloudState(false,'Nenhum modelo gratuito disponível agora. Use a IA do aparelho.');
   if(!client.auth.isSignedIn()){
    btn.dataset.login='yes';btn.textContent='Entrar no Puter';
-   $('onlineInfo').textContent=available.length+' modelos gratuitos encontrados. Toque em Entrar no Puter para autorizar esta aba.';
+   $('onlineInfo').textContent=available.length+' modelos gratuitos encontrados. Toque em Entrar no Puter para autorizar a reconexão neste navegador.';
    return;
   }
   access='';$('connect').textContent='Conectar servidor';$('connection').textContent='';
-  cloudState(true,available.length+' modelos gratuitos • Conectado nesta aba.');
+  cloudState(true,available.length+' modelos gratuitos • '+(rememberCloud(true)?'Reconexão automática ativa.':'Conectado somente nesta aba.'));
  }catch{cloudState(false,'Não foi possível conectar. Confira a internet e se o navegador permite abrir a janela de login.')}
  finally{btn.disabled=false}
 };
@@ -473,6 +495,7 @@ function messages(q){
 }
 async function ask(q){
  const id=version,context=messages(q);
+ if(!cloud&&!access&&$('online').disabled){$('mode').textContent='CONECTANDO';await restoring;if(id!==version)return}
  if(!cloud&&!access&&!profile.local)return show('CONVERSA','No menu ☰, toque em “Conectar IA externa” ou “Ativar IA no aparelho”. Já posso guardar memórias, ler a agenda e dar o resumo do dia.',false);
  $('mode').textContent='PENSANDO';$('card').hidden=true;
  let result;

@@ -5,13 +5,13 @@ import chat from '../api/chat.mjs';
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
 const storage=new Map();
 const noop=()=>{};
-function app(){
+function app(puter){
  const ctx=new Proxy({createRadialGradient:()=>({addColorStop:noop})},{get:(o,k)=>o[k]||noop});
  const el=()=>({dataset:{},style:{},value:'',getContext:()=>ctx,close:noop,setAttribute:noop,click(){this.onclick()}});
  const nodes={};
  for(const [,id] of html.matchAll(/ id="?([a-zA-Z]+)[" >]/g))nodes[id]=el();
  const document={addEventListener:noop,getElementById:id=>nodes[id],body:{classList:{add:noop,remove:noop}},querySelectorAll:()=>[],querySelector:el};
- const env=vm.createContext({document,location:{hostname:'test.github.io'},window:{},matchMedia:()=>({matches:false}),requestAnimationFrame:noop,cancelAnimationFrame:noop,
+ const env=vm.createContext({document,location:{hostname:'test.github.io'},window:{puter},matchMedia:()=>({matches:false}),requestAnimationFrame:noop,cancelAnimationFrame:noop,
   localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},performance,confirm:()=>true,AbortSignal,AbortController,setTimeout,clearTimeout,
   fetch:async()=>({json:async()=>({current:{temperature_2m:22},daily:{temperature_2m_min:[14],temperature_2m_max:[24]}})})});
  const run=code=>vm.runInContext(code,env);
@@ -72,3 +72,17 @@ assert.equal(sent.length,3);
 await b.nodes.online.onclick();await b.run("ask('privado')");
 assert.equal(sent.length,3);
 console.log('OK: free-only models, fallback, memory, disconnect');
+
+await b.nodes.online.onclick();
+const restored=app(b.env.window.puter);
+await restored.run('restoring');
+assert.equal(restored.run('cloud'),true);
+const ended=app({auth:{isSignedIn:()=>false}});
+await ended.run('restoring');
+assert.equal(ended.run('cloud'),false);
+assert.equal(ended.nodes.online.textContent,'Entrar no Puter');
+await restored.nodes.online.onclick();
+const off=app(b.env.window.puter);
+await off.run('restoring');
+assert.equal(off.run('cloud'),false);
+console.log('OK: active session, expired session and disconnect across page reloads');
