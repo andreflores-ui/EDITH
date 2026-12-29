@@ -48,7 +48,7 @@ main{background:radial-gradient(ellipse at 50% 38%,#082540 0,transparent 56%),ra
 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>
 <input id="password" type="password" required aria-label="Senha do JARVIS" autocomplete="current-password">
 </div>
-<input hidden id="repeat" type="password" placeholder="Confirme a senha" aria-label="Confirme a senha" autocomplete="new-password">
+<input hidden id="repeat" type="password" placeholder="Senha antiga deste aparelho" aria-label="Senha antiga deste aparelho" autocomplete="off">
 <button disabled id="authorize">Desbloquear</button>
 <span id="notice" role="status"></span>
 </form>
@@ -81,36 +81,46 @@ dialog input:focus-visible{outline:1px solid #51ccff}
 @media(prefers-reduced-motion:reduce){#card{animation:none}}
 </style>
 <section id="hud" hidden>
-<div id="top"><button id="menu" aria-label="Painel"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h14M3 18h18"/></svg></button><div id="mode" role="status">EM ESPERA</div><button id="back" aria-label="Bloquear JARVIS"><svg viewBox="0 0 24 24"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg></button></div>
+<div id="top"><span aria-hidden="true" style="width:42px"></span><div id="mode" role="status">EM ESPERA</div><button id="back" aria-label="Bloquear JARVIS"><svg viewBox="0 0 24 24"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg></button></div>
 <canvas width="900" height="900" id="loop" aria-hidden="true"></canvas>
 <div id="card" role="status" hidden><small id="topic"></small><span id="answer"></span></div>
 <div id="dock"><button id="type" aria-label="Digitar comando"><svg viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="3"/><path d="M5 10h2m2 0h2m2 0h2m2 0h2M7 14h10"/></svg></button><button id="listen" aria-label="Ouvir comando"></button><button id="voice" aria-label="Alternar voz"></button></div>
 </section>
-<dialog id="panel">
-<button id="close" aria-label="Fechar">×</button><b>JARVIS</b>
-<small>CONVERSA</small>
-<form id="command"><input required aria-label="Comando de texto" placeholder="Digite um comando" maxlength="800" autocomplete="off"><button aria-label="Enviar">➜</button></form>
-<button id="newFilm">▷　Criar vídeo em blocos</button>
-<button id="newPost">Instagram · Criar publicação</button>
-<small>VISÃO GERAL</small>
-<button data-cmd="bom dia">☀　Resumo do dia</button>
-<button data-cmd="hora">◷　Data e hora</button>
-<button data-cmd="agenda">▤　Minha agenda</button>
-<small>MEU RESUMO</small>
-<label>Como devo chamar você?<input id="name" maxlength="32" placeholder="Senhor"></label>
-<form id="cityForm"><label>Cidade para a previsão<input id="city" placeholder="Digite sua cidade" maxlength="75" required></label><button>Buscar cidade</button></form>
-<div id="places"></div><p id="place"></p>
-<a href="https://open-meteo.com/" target="_blank" rel="noopener">Previsão por Open-Meteo ↗</a>
-<small>MEMÓRIA</small>
-<p id="storageInfo">Salva neste navegador. Diga “lembre que gosto de música” ou “anotar comprar pão”.</p>
-<button data-cmd="minhas memórias">Ver memórias</button>
-<button id="forget">Apagar memórias e conversas</button>
-<button id="clearTasks">Limpar agenda</button>
-<small>INTELIGÊNCIA</small>
+<style>
+#panel,#typing{margin:auto;height:auto;max-height:90dvh;max-width:94vw;border:1px solid #297899;border-radius:20px;background:linear-gradient(145deg,#0a213b,#040e23);box-shadow:0 20px 90px #0009}
+#panel{width:420px;padding:22px}
+#panel h2{font-size:20px;margin:8px 0 26px;letter-spacing:.03em}
+#panel>details{border-top:1px solid #173958;padding:0 4px}
+#panel>details>summary{display:flex;align-items:center;justify-content:space-between;font-size:16px;padding:17px 0;color:#dff7ff;list-style:none}
+#panel summary::-webkit-details-marker{display:none}
+#panel>details>summary::after{content:'+';color:#66efff;font:20px monospace}
+#panel>details[open]>summary::after{content:'−'}
+#panel>details[open]{padding-bottom:14px}
+#panel button:not(#close){background:#113353}
+#panel #close,#typing #dismiss{width:40px;margin:0;justify-content:center;font-size:23px;color:#9feeff}
+#typing{width:570px;padding:9px}
+#command{align-items:center;border:none}
+#command input{height:48px}
+#command button{justify-content:center;font-size:19px}
+</style>
+<dialog id="typing" aria-label="Digitar comando">
+<form id="command"><input id="typed" required aria-label="Comando de texto" placeholder="Digite um comando" maxlength="800" autocomplete="off"><button aria-label="Enviar">➜</button><button type="button" id="dismiss" aria-label="Fechar">×</button></form>
+</dialog>
+<dialog id="panel" aria-labelledby="settingsTitle">
+<button id="close" aria-label="Fechar">×</button><h2 id="settingsTitle">Configurações</h2>
+<details name="settings"><summary>Voz</summary>
+<label>Tom da voz
+<select id="tone" style="display:block;width:100%;margin-top:6px;padding:11px;background:#06172d;color:#e4f2ff;border:1px solid #265680;border-radius:9px;font:inherit">
+<option value="medium">Médio</option><option value="deep" selected>Grave</option><option value="bass">Mais grave</option>
+</select></label>
+<button id="testVoice">▷　Testar voz</button>
+<p role="status" id="provider">Faber • Português do Brasil</p>
+<button id="toggle"></button></details>
+<details name="settings"><summary>Inteligência artificial</summary>
 <p id="aiState" role="status">Comandos locais disponíveis</p>
 <button id="install">Ativar IA no aparelho</button>
 <p>Download inicial de cerca de 512 MB mais os componentes de execução. Use Wi-Fi. Pode ficar lento em tablets com pouca memória.</p>
-<small>IA EXTERNA • PUTER</small>
+
 <p>Somente modelos gratuitos. Ao conectar, as perguntas, o nome, até 12 memórias e 6 trocas recentes poderão ser enviados ao Puter e aos modelos selecionados. Use uma conta autorizada. Não informe chaves nem dados de pagamento.</p>
 <button id="online">Conectar IA externa</button>
 <p id="onlineInfo" role="status">Ao conectar, o JARVIS tentará reconectar neste navegador até você desconectar.</p>
@@ -118,16 +128,19 @@ dialog input:focus-visible{outline:1px solid #51ccff}
 <p>Para um servidor já configurado. Ao conectar, perguntas, memórias e até seis trocas recentes podem ser enviadas à Groq e ao OpenRouter. A senha só fica nesta aba.</p>
 <input type="password" id="pass" placeholder="Senha do servidor JARVIS" autocomplete="off" aria-label="Senha do servidor">
 <button id="connect">Conectar servidor</button><p id="connection" role="status"></p></details>
-<small>VOZ • FABER</small>
-<p>Voz masculina brasileira. A primeira reprodução baixa o modelo e os arquivos de fala. Prefira Wi-Fi.</p>
-<label>Tom da voz
-<select id="tone" style="display:block;width:100%;margin-top:6px;padding:11px;background:#06172d;color:#e4f2ff;border:1px solid #265680;border-radius:9px;font:inherit">
-<option value="medium">Médio</option><option value="deep" selected>Grave</option><option value="bass">Mais grave</option>
-</select></label>
-<button id="testVoice">▷　Testar voz</button>
-<p role="status" id="provider">Faber • Português do Brasil</p>
-<small>SISTEMA</small><button id="toggle"></button><button id="screen">⛶　Tela cheia</button>
-<small>CONVERSAS RECENTES</small><p id="history">Nenhum comando.</p>
+</details>
+<details name="settings"><summary>Clima</summary>
+<form id="cityForm"><label>Cidade para a previsão<input id="city" placeholder="Digite sua cidade" maxlength="75" required></label><button>Buscar cidade</button></form>
+<div id="places"></div><p id="place"></p>
+<a href="https://open-meteo.com/" target="_blank" rel="noopener">Previsão por Open-Meteo ↗</a>
+</details>
+<details name="settings"><summary>Memória e agenda</summary>
+<p id="storageInfo">Salva neste navegador. Diga “lembre que gosto de música” ou “anotar comprar pão”.</p>
+<button data-cmd="minhas memórias">Ver memórias</button>
+<button id="forget">Apagar memórias e conversas</button>
+<button id="clearTasks">Limpar agenda</button>
+<details><summary>Conversas recentes</summary><p id="history"></p></details></details>
+<button id="screen">⛶　Tela cheia</button>
 </dialog>
 <style>
 #studio{margin:auto;width:min(94vw,840px);height:auto;max-height:94dvh;max-width:none;border:1px solid #287aa0;border-radius:19px;padding:20px}
@@ -200,17 +213,19 @@ const gate=byId('gate'),pw=byId('password'),repeat=byId('repeat'),notice=byId('n
 const store='jarvis.vault.v1',legacy='edith.personal.v1';
 const enc=new TextEncoder(),bytes=a=>new Uint8Array(a);
 const random=n=>crypto.getRandomValues(bytes(n));
+const fixedGate={"salt":[126,188,209,149,130,140,171,97,214,0,103,134,86,238,232,100],"iv":[35,181,173,222,74,187,5,52,225,90,249,34],"data":[71,44,152,148,124,177,230,14,1,151,115,23,208,165,127,158,43,20,249,254,200,183]};
+async function openRecord(key,record){
+ const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(record.iv)},key,bytes(record.data));
+ return new TextDecoder().decode(plain);
+}
 let snapshot,busy=false;
 try{
  snapshot=localStorage.getItem(store);
  if(!crypto.subtle)throw Error();
- const first=snapshot===null;
- byId('security').textContent=first?'CRIAR SENHA':'ACESSO RESTRITO';
- repeat.hidden=!first;repeat.required=first;
- pw.autocomplete=first?'new-password':'current-password';
- pw.placeholder=first?'Senha de 8 ou mais caracteres':'Digite a senha';
- submit.textContent=first?'Criar e entrar':'Desbloquear';
- notice.textContent=first?'Senha deste navegador. Sem ela, não há como recuperar as memórias.':'';
+ byId('security').textContent='ACESSO RESTRITO';
+ pw.placeholder='Senha do JARVIS';
+ submit.textContent='Desbloquear';
+ notice.textContent='';
  submit.disabled=false;
 }catch{notice.textContent='Use HTTPS e permita o armazenamento neste navegador.'}
 async function derive(secret,salt){
@@ -221,7 +236,7 @@ async function derive(secret,salt){
 async function seal(key,salt,text){
  const iv=random(12);
  const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(text));
- return JSON.stringify({salt:[...salt],iv:[...iv],data:[...bytes(data)]});
+ return JSON.stringify({format:2,salt:[...salt],iv:[...iv],data:[...bytes(data)]});
 }
 function commit(next){
  if(localStorage.getItem(store)!==snapshot)throw Error('Outra aba alterou o perfil');
@@ -233,9 +248,8 @@ addEventListener('pagehide',()=>{document.body.style.visibility='hidden';gate.re
 gate.onsubmit=async e=>{
  e.preventDefault();
  if(busy||submit.disabled)return;
- const first=snapshot===null;
- if(first&&pw.value.trim().length<8){notice.textContent='Use pelo menos 8 caracteres.';return}
- if(first&&pw.value!==repeat.value){notice.textContent='As senhas não coincidem.';repeat.select();return}
+ const secret=pw.value.trim();
+ if(!secret)return;
  busy=submit.disabled=true;
  notice.textContent='VERIFICANDO ACESSO';
  let audio;
@@ -245,20 +259,29 @@ gate.onsubmit=async e=>{
  }catch{}
  let vault;
  try{
-  const record=first?null:JSON.parse(snapshot);
-  const salt=first?random(16):bytes(record.salt);
-  const key=await derive(pw.value,salt);
+  const unlockKey=await derive(secret,bytes(fixedGate.salt));
+  await openRecord(unlockKey,fixedGate);
+  const record=snapshot===null?null:JSON.parse(snapshot);
+  const migrate=record&&record.format!==2;
+  if(migrate&&!repeat.value){
+   audio?.close().catch(()=>{});
+   repeat.hidden=false;repeat.required=true;repeat.focus();
+   notice.textContent='Para preservar suas memórias, digite a senha antiga deste navegador só desta vez.';
+   busy=submit.disabled=false;
+   return;
+  }
+  const salt=record&&!migrate?bytes(record.salt):random(16);
+  const key=await derive(secret,salt);
   let text;
-  if(first){
-   text=localStorage.getItem(legacy)??'{}';
+  if(record&&!migrate){
+   text=await openRecord(key,record);
+  }else{
+   text=migrate?await openRecord(await derive(repeat.value,bytes(record.salt)),record):(localStorage.getItem(legacy)??'{}');
    JSON.parse(text);
    const next=await seal(key,salt,text);
-   if((localStorage.getItem(legacy)??'{}')!==text)throw Error();
+   if(!migrate&&(localStorage.getItem(legacy)??'{}')!==text)throw Error();
    commit(next);
-   localStorage.removeItem(legacy);
-  }else{
-   const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(record.iv)},key,bytes(record.data));
-   text=new TextDecoder().decode(plain);
+   if(!migrate)localStorage.removeItem(legacy);
   }
   let writing=Promise.resolve(),failed=false;
   vault={profile:JSON.parse(text),audio,autoStart:true,
@@ -275,7 +298,9 @@ gate.onsubmit=async e=>{
  }catch(err){
   audio?.close().catch(()=>{});
   notice.textContent=err.name==='OperationError'?'Acesso negado. Confira a senha.':'Falha ao acessar os dados. Recarregue a página.';
-  busy=submit.disabled=false;gate.reset();pw.focus();return;
+  busy=submit.disabled=false;
+  if(!repeat.hidden){repeat.value='';repeat.focus()}else{gate.reset();pw.focus()}
+  return;
  }
  gate.reset();gate.remove();
  document.body.classList.remove('locked');
@@ -525,8 +550,8 @@ refresh();
 if(!Object.hasOwn(tones,profile.tone))profile.tone='deep';
 $('tone').value=profile.tone;
 $('tone').onchange=()=>{profile.tone=$('tone').value;save()};
-$('name').value=profile.name;
-$('name').oninput=e=>{profile.name=e.target.value.trim();save()};
+
+
 $('cityForm').onsubmit=async e=>{
  e.preventDefault();
  $('places').replaceChildren();
@@ -831,7 +856,7 @@ function messages(q){
 async function ask(q){
  const id=version,context=messages(q);
  if(!cloud&&!access&&$('online').disabled){$('mode').textContent='CONECTANDO';await restoring;if(id!==version)return}
- if(!cloud&&!access&&!profile.local)return show('CONVERSA','No menu ☰, toque em “Conectar IA externa” ou “Ativar IA no aparelho”. Já posso guardar memórias, ler a agenda e dar o resumo do dia.',false);
+ if(!cloud&&!access&&!profile.local)return show('CONVERSA','Diga “configurações”, abra Inteligência artificial e toque em “Conectar IA externa” ou “Ativar IA no aparelho”. Já posso guardar memórias, ler a agenda e dar o resumo do dia.',false);
  $('mode').textContent='PENSANDO';$('card').hidden=true;
  let result;
  if(cloud){
@@ -848,14 +873,14 @@ async function ask(q){
   try{result={...await local(context),provider:'Qwen local'}}catch{}
   if(id!==version)return;
  }
- if(!result?.answer)return show('JARVIS',profile.local?'A IA está indisponível. Tente novamente mais tarde.':'Sem resposta gratuita agora. No menu, toque em “Ativar IA no aparelho” para usar o modo local.',false);
+ if(!result?.answer)return show('JARVIS',profile.local?'A IA está indisponível. Tente novamente mais tarde.':'Sem resposta gratuita agora. Em Configurações, toque em “Ativar IA no aparelho” para usar o modo local.',false);
  profile.turns.push({q,a:result.answer});profile.turns=profile.turns.slice(-40);save();
  $('aiState').textContent='Última resposta • '+result.provider;
  show('JARVIS  ·  '+result.provider,result.answer);
 }
 $('forget').onclick=()=>{
  if(!confirm('Apagar memórias, nome e conversas salvas neste navegador?'))return;
- stop();clips.clear();profile.turns=[];profile.notes=[];story.value="";profile.name='';$('name').value='';$('card').hidden=true;save();
+ stop();clips.clear();profile.turns=[];profile.notes=[];story.value="";profile.name='';$('card').hidden=true;save();
 };
 $('clearTasks').onclick=()=>{
  if(confirm('Apagar todas as tarefas?')){stop();clips.clear();profile.tasks=[];save();$('card').hidden=true}
@@ -920,13 +945,13 @@ async function composePost(){
  }catch{}
  if(seq!==draftID)return;
  $('compose').disabled=false;mode();
- if(!result?.answer){info.textContent=result?.refused?'Escolha outro tema.':'IA indisponível. Conecte a IA no menu ou preencha os campos.';return}
+ if(!result?.answer){info.textContent=result?.refused?'Escolha outro tema.':'IA indisponível. Conecte a IA nas configurações ou preencha os campos.';return}
  const [title,...body]=result.answer.trim().split(/\n+/);
  $('headline').value=(body.length?title:idea).replace(/^título:\s*/i,'').slice(0,72);
  $('caption').value=(body.length?body.join('\n'):title).replace(/^legenda:\s*/i,'').slice(0,2200);
  info.textContent='Confira a prévia e edite o que desejar.';drawPost();
 }
-$('newPost').onclick=()=>openPost();
+
 $('compose').onclick=composePost;
 $('exitStudio').onclick=()=>studio.close();
 studio.onclose=()=>{draftID++;$('compose').disabled=false;stop()};
@@ -1105,7 +1130,7 @@ async function renderFilm(){
   if(valid()){renderTask=null;filmBusy(false)}
  }
 }
-$('newFilm').onclick=()=>openFilm();
+
 $('renderFilm').onclick=renderFilm;
 $('haltFilm').onclick=abortFilm;
 $('exitFilm').onclick=()=>film.close();
@@ -1113,9 +1138,13 @@ film.onclose=()=>{abortFilm();clearMovie();if(active){cancelAnimationFrame(frame
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&renderTask){abortFilm();info.textContent='Gravação interrompida ao sair da tela. Toque em Criar vídeo para recomeçar.'}});
 
 function run(raw){
- raw=raw.trim().replace(/^jarvis[,\s]+/i,'').slice(0,800);if(!raw)return;
- panel.close();start();stop();
+ raw=raw.trim().replace(/^jarvis[,.:!;?\s]+/i,'').slice(0,800);if(!raw)return;
+ $('typing').close();panel.close();start();stop();
  const q=raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[.!?]+$/,'').trim();
+ if(/^(?:(?:abrir|abra|mostrar|mostre) (?:as )?)?configuracoes$/.test(q)){
+  $('card').hidden=true;panel.showModal();return;
+ }
+ if(/^vamos criar videos?$/.test(q))return openFilm();
  if(/^(?:(?:cria|crie|criar|faz|faca|fazer|gera|gere|gerar|monte|monta|produza)\s+(?:um |o )?)?video\b/.test(q)||/^transform[ae].*em (um )?video/.test(q)){
   const explicit=raw.match(/v[ií]deo\s*[:—-]\s*(.+)/is);
   return openFilm(explicit?.[1]||'',q!=='video');
@@ -1130,7 +1159,7 @@ function run(raw){
  }else if((m=q.match(/^(?:lembre(?:-se)? que|guarde que|memorize)\s+/))){
   const note=raw.slice(m[0].length);profile.notes=[...new Set([...profile.notes,note])];save();show('MEMÓRIA',note);
  }else if((m=q.match(/^(?:me chame de|meu nome e)\s+/))){
-  profile.name=raw.slice(m[0].length).replace(/[.!?]+$/,'').slice(0,32);$('name').value=profile.name;save();show('PERFIL','Combinado, '+profile.name+'.');
+  profile.name=raw.slice(m[0].length).replace(/[.!?]+$/,'').slice(0,32);save();show('PERFIL','Combinado, '+profile.name+'.');
  }else if(/^(qual (e )?(o )?meu nome|como eu me chamo)$/.test(q))show('PERFIL',profile.name?'Você pediu para eu chamar você de '+profile.name+'.':'Diga “me chame de” e o seu nome.');
  else if(/^(minhas memorias|o que voce lembra|o que voce sabe sobre mim)$/.test(q))show('MEMÓRIAS',[profile.name,...profile.notes].filter(Boolean).join('\n')||'Nenhuma memória salva.');
  else if(q==='limpar agenda')$('clearTasks').click();
@@ -1172,8 +1201,9 @@ $('testVoice').onclick=()=>{
 $('enter').onclick=brief;
 $('back').onclick=()=>{stop();return vault.lock()};
 $('card').onclick=()=>{stop();$('card').hidden=true};
-$('help').onclick=$('menu').onclick=()=>{stop();panel.showModal()};
-$('type').onclick=()=>{$('menu').click();panel.querySelector('input').focus()};
+$('help').onclick=()=>show('COMANDOS','Diga “configurações” ou “Jarvis, vamos criar vídeos”.',false);
+$('type').onclick=()=>{stop();$('typing').showModal();$('typed').focus()};
+$('dismiss').onclick=()=>$('typing').close();
 $('close').onclick=()=>panel.close();
 panel.onclose=()=>{if(!active)prepareOpening()};
 $('full').onclick=$('screen').onclick=fullscreen;
