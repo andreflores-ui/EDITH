@@ -1,22 +1,26 @@
 # JARVIS
 
-Na tela de abertura, toque em **Ativar por toque**. O primeiro resumo usa o relógio do aparelho e a agenda do JARVIS.
+Na tela de abertura, use a senha única do JARVIS. Se já houver memórias protegidas pela senha antiga neste navegador, informe também a senha anterior uma vez para migrar os dados. O primeiro resumo usa o relógio do aparelho e a agenda do JARVIS.
 
-1. Abra **☰**. Em **Meu resumo**, escreva como quer ser chamado. Digite sua cidade, toque em **Buscar cidade** e selecione o resultado. A previsão usa [Open-Meteo](https://open-meteo.com/).
+1. Diga ou digite **configurações** e abra **Clima**. Digite sua cidade, toque em **Buscar cidade** e selecione o resultado. A previsão usa [Open-Meteo](https://open-meteo.com/).
 2. Para falar, toque no microfone. Para digitar, toque no teclado. Experimente “papai chegou”, “anotar estudar às 17 horas”, “lembre que gosto de astronomia” e “minhas memórias”.
 3. Para conversar sem conta, use **Ativar IA no aparelho** no Wi-Fi. O Qwen 2.5 de 0,5 bilhão de parâmetros baixa cerca de 512 MB mais o programa de execução e exige memória livre. O modelo é pequeno, pode errar e pode levar tempo para responder. A [voz](VOZ.md) tem download próprio.
 
 Por privacidade, escolha a cidade no aparelho. Apenas o nome pesquisado e as coordenadas da cidade são usados para a busca e previsão. A agenda é uma lista de tarefas própria, sem sincronização com outros calendários.
 
+## Vídeos
+
+Diga **Jarvis, vamos criar vídeos** para abrir o estúdio. Revise ou cole a história e toque em **Criar vídeo**. Aguarde com a página visível e baixe o resultado antes de fechar.
+
 ## Memória
 
-O navegador guarda o perfil, as tarefas, as notas explícitas e até 40 trocas de conversa neste endereço. Limpar dados do site, mudar de domínio ou usar uma aba privada pode fazer a memória desaparecer. Qualquer pessoa com acesso ao mesmo perfil do navegador pode ler as notas. Evite salvar segredos. Para apagar, use os controles no menu.
+O navegador guarda o perfil, as tarefas, as notas explícitas e até 40 trocas de conversa neste endereço. Limpar dados do site, mudar de domínio ou usar uma aba privada pode fazer a memória desaparecer. Os dados do perfil ficam criptografados neste navegador. Bloqueie pelo botão de energia antes de deixar o aparelho. A senha é a mesma em todos os dispositivos, mas o conteúdo local não é sincronizado. O código do site é público e o bloqueio é local. Evite salvar segredos. Para apagar, use os controles no menu.
 
 As respostas de IA usam o nome, até 12 notas recentes abreviadas e as últimas seis perguntas e respostas, com limite de tamanho. A troca de modelo preserva esse contexto. Não há importação de conversas do ChatGPT.
 
 ## IA externa no GitHub Pages
 
-No menu, escolha **Conectar IA externa** e depois **Entrar no Puter**. O JARVIS tenta reutilizar a sessão válida do Puter neste navegador. Use **Desconectar IA externa** para desativar a reconexão. A senha não é armazenada pelo JARVIS. Se a sessão expirar, entre novamente. Apenas modelos marcados com `:free` entram na seleção. O JARVIS tenta até três por pergunta quando há falhas temporárias. Ative também a IA no aparelho para continuar quando as cotas acabarem. Não é preciso comprar créditos.
+Em **Configurações**, abra **Inteligência artificial** e escolha **Conectar IA externa** e depois **Entrar no Puter**. O JARVIS tenta reutilizar a sessão válida do Puter neste navegador. Use **Desconectar IA externa** para desativar a reconexão. A senha não é armazenada pelo JARVIS. Se a sessão expirar, entre novamente. Apenas modelos marcados com `:free` entram na seleção. O JARVIS tenta até três por pergunta quando há falhas temporárias. Ative também a IA no aparelho para continuar quando as cotas acabarem. Não é preciso comprar créditos.
 
 O texto das perguntas, nome, notas e contexto recente podem ser compartilhados com o Puter e os provedores escolhidos. Para evitar o envio, fique no modo local.
 
