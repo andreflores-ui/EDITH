@@ -1,6 +1,6 @@
 # Voz Jarvis em português
 
-[Ouvir o modelo no Fish Audio](https://fish.audio/pt/m/3768284a0d3e478fbeaf843b2d9262ef/)
+[Ouvir o modelo no Fish Audio](https://fish.audio/pt/m/a5b93aeddcc948c19ea04f0afe9d178c/)
 
 Para ativar, hospede esta branch na Vercel com a pasta raiz do projeto e a função Node em api/voz.mjs. GitHub Pages sozinho só oferece a voz local.
 

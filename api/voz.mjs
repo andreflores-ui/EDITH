@@ -14,7 +14,7 @@ export default async function voz(req,res){
     const result=await fetch('https://api.fish.audio/v1/tts',{
       method:'POST',signal:AbortSignal.timeout(15000),
       headers:{Authorization:'Bearer '+FISH_API_KEY,'Content-Type':'application/json',model:'s3-pro'},
-      body:JSON.stringify({text,format:'mp3',reference_id:'3768284a0d3e478fbeaf843b2d9262ef'})
+      body:JSON.stringify({text,format:'mp3',reference_id:'a5b93aeddcc948c19ea04f0afe9d178c'})
     });
     if(!result.ok || !result.headers.get('content-type')?.startsWith('audio/')) return res.status(502).end();
     res.setHeader('Content-Type','audio/mpeg');
