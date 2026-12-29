@@ -12,16 +12,17 @@ async function fixture(password,plain){
  const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(plain));
  return JSON.stringify({salt:[...salt],iv:[...iv],data:[...new Uint8Array(data)]});
 }
-const loginScript=html.split('<script type="module">')[1].split('</script>')[0].replace(/const fixedGate=.*?;/,'const fixedGate='+await fixture(testPass,'JARVIS')+';');
+const loginScript=html.split('<script type="module">')[1].split('</script>')[0].replace(/const fixedGate=.*?;/,'const fixedGate='+await fixture(testPass,'JARVIS')+';')
+ .replace(/const voiceGate=.*?;/,'const voiceGate='+await fixture('teste de voz 42',testPass)+';');
 const storage=new Map();
 const noop=()=>{};
-function app(puter,locked=false){
+function app(puter,locked=false,SpeechRecognition){
  const ctx=new Proxy({createLinearGradient:()=>({addColorStop:noop}),measureText:t=>({width:t.length*35}),createRadialGradient:()=>({addColorStop:noop})},{get:(o,k)=>o[k]||noop});
  const el=()=>({dataset:{},style:{},value:'',getContext:()=>ctx,close:noop,setAttribute:noop,click(){this.onclick()}});
  const nodes={};
  for(const [,id] of html.matchAll(/ id="?([a-zA-Z]+)[" >]/g))nodes[id]=el();
  const document={addEventListener:noop,getElementById:id=>nodes[id],body:{classList:{add:noop,remove:noop}},querySelectorAll:()=>[],querySelector:el};
- const env=vm.createContext({document,location:{hostname:'test.github.io'},window:{puter},matchMedia:()=>({matches:false}),requestAnimationFrame:noop,cancelAnimationFrame:noop,
+ const env=vm.createContext({document,location:{hostname:'test.github.io'},window:{puter,SpeechRecognition},matchMedia:()=>({matches:false}),requestAnimationFrame:noop,cancelAnimationFrame:noop,
   localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},performance,confirm:()=>true,AbortSignal,AbortController,setTimeout,clearTimeout,
   fetch:async()=>({json:async()=>({current:{temperature_2m:22},daily:{temperature_2m_min:[14],temperature_2m_max:[24]}})})});
  const run=code=>vm.runInContext(code,env);
@@ -247,3 +248,27 @@ assert(again.nodes.mic.onclick&&again.nodes.repeat.hidden);
 again.nodes.command.onsubmit({preventDefault:noop,target:{elements:[{value:'minhas memórias'}],reset:noop}});
 assert.match(again.nodes.answer.textContent,/fromV2/);
 console.log('OK: rotation from v2 and subsequent sign-in');
+
+let recognition;
+class MockRecognition{
+ start(){recognition=this}
+ abort(){}
+}
+const voiceApp=app(null,true,MockRecognition);
+const speak=async text=>{
+ voiceApp.nodes.speakKey.click();
+ assert.equal(recognition.lang,'pt-BR');
+ await recognition.onresult({results:[[{transcript:text}]]});
+};
+await speak('outro comando');
+assert(!voiceApp.nodes.mic.onclick);
+voiceApp.nodes.speakKey.click();
+const canceled=recognition;
+voiceApp.nodes.speakKey.click();
+await canceled.onresult({results:[[{transcript:'teste de voz 42'}]]});
+assert(!voiceApp.nodes.mic.onclick);
+await speak('Jarvis, teste de voz quarenta e dois!');
+assert(voiceApp.nodes.mic.onclick);
+assert.equal(voiceApp.nodes.password.value,'');
+assert(locked.nodes.speakKey.hidden);
+console.log('OK: voice gate, wrong phrase, cancel, fallback and spoken number');
