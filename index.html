@@ -61,20 +61,19 @@ dialog button:hover{background:#1155b044}#close{width:42px;float:right;margin:0;
 <button data-cmd="hora">◷　Data e hora</button>
 <button data-cmd="agenda">▤　Agenda local</button>
 <p>Para guardar uma tarefa nesta sessão, diga “anotar” seguido da tarefa. Diga “limpar agenda” para apagar as tarefas.</p>
-<small>VOZ • JARVIS</small>
-<a style="color:var(--c)" href="https://fish.audio/pt/m/a5b93aeddcc948c19ea04f0afe9d178c/" target="_blank" rel="noopener noreferrer">Ouvir Jarvis (UCM) no Fish Audio ↗</a>
-<p>Ao ativar, o texto das respostas vai para o Fish Audio e pode gerar cobrança. Use a senha do servidor EDITH.</p>
-<input id="access" aria-label="Senha do servidor EDITH" type="password" autocomplete="off" placeholder="Senha da EDITH" style="width:100%;padding:12px;border:1px solid #26649f;border-radius:10px">
-<button id="testVoice">Testar e usar Jarvis</button><button id="localVoice">Usar voz do aparelho</button>
-<p role="status" id="provider">Voz do aparelho</p>
+<small>VOZ • FABER</small>
+<p>Voz masculina brasileira. A primeira reprodução baixa o modelo e os arquivos de fala. Prefira Wi-Fi.</p>
+<button id="testVoice">▷　Testar voz</button>
+<p role="status" id="provider">Faber • Português do Brasil</p>
 <small>SISTEMA</small><button id="toggle"></button><button id="screen">⛶　Tela cheia</button>
 <small>HISTÓRICO DA SESSÃO</small><p id="history">Nenhum comando.</p>
 </dialog>
+<script type="importmap">{"imports":{"onnxruntime-web":"https://esm.sh/onnxruntime-web@1.18.0?bundle"}}</script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id), canvas=$('loop'), ctx=canvas.getContext('2d'), panel=$('panel');
 const synth=window.speechSynthesis, Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
-let active=false, speaking=false, listening=null, voiced=!!synth, frame, tasks=[], historyLines=[], version=0;
+let active=false, speaking=false, listening=null, voiced=true, frame, tasks=[], historyLines=[], version=0;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 function paint(ms){
  const t=reduced.matches?0:ms*.001, amp=speaking?1.6+.5*Math.sin(t*16):listening?1.45:1;
@@ -105,37 +104,88 @@ function mode(){
  $('mode').textContent=listening?'OUVINDO':speaking?'FALANDO':'EM ESPERA';
  $('listen').setAttribute('aria-pressed',!!listening);
 }
-let access='',request=null,player=null;
-function release(){
- request?.abort();request=null;
- if(player){player.onended=player.onerror=null;player.pause();URL.revokeObjectURL(player.src);player=null}
-}
-async function jarvis(message,id){
- const fail=()=>{
-  if(id!==version)return;
-  release();speaking=false;mode();
-  $('provider').textContent='Jarvis indisponível. Verifique servidor, senha e áudio.';
-  $('topic').textContent+=' • '+(synth?'VOZ LOCAL':'SEM ÁUDIO');
-  localSpeech(message);
- };
+const sources=new Set();
+let engine, context, queue=Promise.resolve(), speechJob=0;
+function unlock(){
+ const AudioEngine=window.AudioContext||window.webkitAudioContext;
+ if(!AudioEngine)return;
  try{
-  request=new AbortController();
-  $('mode').textContent='PROCESSANDO';
-  const timer=setTimeout(()=>{if(id===version)request?.abort()},19000);
-  let blob;
-  try{
-   const res=await fetch('./api/voz',{method:'POST',signal:request.signal,redirect:'error',
-    headers:{'Content-Type':'application/json',Authorization:'Bearer '+access},body:JSON.stringify({text:message})});
-   if(!res.ok||!res.headers.get('content-type')?.startsWith('audio/'))throw Error();
-   blob=await res.blob();
-  }finally{clearTimeout(timer)}
+  context??=new AudioEngine();
+  if(context.state!=='running')context.resume().catch(()=>{});
+ }catch{}
+}
+document.addEventListener('click',unlock,true);
+document.addEventListener('keydown',unlock,true);
+function release(){
+ for(const node of sources){node.onended=null;node.stop();node.disconnect()}
+ sources.clear();
+}
+function nativeVoice(){
+ const score=v=>/natural|premium|enhanced|neural/i.test(v.name)?1:0;
+ return synth?.getVoices().filter(v=>/^pt[-_]BR$/i.test(v.lang)&&!/google/i.test(v.name)&&
+ /ant[oô]nio|felipe|daniel|humberto|ricardo|thiago|mac[eé]rio|ben[ií]cio|donato|f[aá]bio|\bmale\b/i.test(v.name))
+ .sort((a,b)=>score(b)-score(a))[0];
+}
+function backup(text,id){
+ if(id!==version)return;
+ const v=nativeVoice();
+ if(!v){
+  $('provider').textContent='Não foi possível carregar Faber. Confira a conexão e tente testar novamente.';
+  $('topic').textContent+=' • SEM ÁUDIO';mode();return;
+ }
+ $('provider').textContent='Voz alternativa • '+v.name;
+ const u=new SpeechSynthesisUtterance(text);
+ u.lang='pt-BR';u.voice=v;
+ u.onstart=()=>{if(id===version){speaking=true;mode()}};
+ u.onend=u.onerror=()=>{if(id===version){speaking=false;mode()}};
+ synth.speak(u);
+}
+function loadVoice(){
+ if(!engine){
+  engine=import('https://cdn.jsdelivr.net/npm/@mintplex-labs/piper-tts-web@1.0.3/dist/piper-tts-web.js')
+   .catch(()=>import('https://cdn.jsdelivr.net/npm/@mintplex-labs/piper-tts-web@1.0.1/dist/piper-tts-web.js'))
+   .then(({TtsSession,predict})=>TtsSession?.create ? TtsSession.create({voiceId:'pt_BR-faber-medium',progress:({loaded,total})=>{
+    if(total>0&&speechJob===version&&active&&!speaking)$('mode').textContent='VOZ '+Math.min(100,Math.round(100*loaded/total))+'%';
+   }}) : {predict:text=>predict({text,voiceId:"pt_BR-faber-medium"})}).catch(e=>{engine=null;throw e});
+ }
+ return engine;
+}
+function deadline(p,ms){
+ let timer;
+ return Promise.race([p,new Promise((_,reject)=>{timer=setTimeout(reject,ms)})]).finally(()=>clearTimeout(timer));
+}
+async function speak(message,id){
+ const text=message.replace(/(\d{1,2}):(\d{2})/g,(_,h,m)=>Number(h)+(Number(h)===1?' hora':' horas')+(Number(m)?' e '+Number(m)+(Number(m)===1?' minuto':' minutos'):''))
+ .replace(/([^.!?\s])\n/g,'$1. ').replace(/\s+/g,' ').trim();
+ if(!context||context.state==='closed')return backup(text,id);
+ speechJob=id;$('mode').textContent='PREPARANDO VOZ';
+ try{
+  const session=await deadline(loadVoice(),90000);
   if(id!==version)return;
-  const a=player=new Audio(URL.createObjectURL(blob));
-  a.onended=()=>{if(id===version){release();speaking=false;mode()}};
-  a.onerror=()=>{if(player===a)fail()};
-  try{await a.play()}catch{if(player===a)fail();return}
-  if(id===version&&player===a){speaking=true;mode();$('provider').textContent='Jarvis • Fish Audio'}
- }catch{fail()}
+  const chunks=text.match(/.{1,235}(?:[.!?](?=\s|$)|\s|$)|.{1,236}/gu)||[text];
+  let next=0;
+  for(let i=0;i<chunks.length;i++){
+   if(id!==version)return;
+   const chunk=chunks[i].trim();
+   const job=queue.then(()=>id===version?session.predict(chunk):null);
+   queue=job.catch(()=>{});
+   const blob=await deadline(job,25000);
+   if(id!==version)return;
+   const buffer=await context.decodeAudioData(await blob.arrayBuffer());
+   if(id!==version)return;
+   if(context.state!=='running')throw Error();
+   const node=context.createBufferSource();
+   node.buffer=buffer;node.connect(context.destination);
+   const start=Math.max(context.currentTime,next);
+   next=start+buffer.duration+.09;
+   const last=i===chunks.length-1;
+   sources.add(node);
+   node.onended=()=>{sources.delete(node);node.disconnect();if(last&&id===version){speaking=false;mode()}};
+   node.start(start);speaking=true;mode();$('provider').textContent='Faber • Português do Brasil';
+  }
+ }catch{
+  if(id===version){release();speaking=false;mode();backup(text,id)}
+ }
 }
 function stop(){
  release();
@@ -150,21 +200,7 @@ function start(){
 function show(title,message,talk=true){
  start();stop();
  $('topic').textContent=title;$('answer').textContent=message;$('card').hidden=false;
- if(talk&&voiced){
-  if(access && message.length<=800)jarvis(message,version);
-  else localSpeech(message);
- }
-}
-function localSpeech(message){
- if(synth){
-  const id=version,u=new SpeechSynthesisUtterance(message);
-  u.lang='pt-BR';
-  const v=synth.getVoices().find(v=>v.lang==='pt-BR'&&/antonio|antônio|felipe|daniel|humberto|ricardo|\bmale\b/i.test(v.name));
-  if(v)u.voice=v;u.pitch=.87;u.rate=.97;
-  u.onstart=()=>{if(id===version){speaking=true;mode()}};
-  u.onend=u.onerror=()=>{if(id===version){speaking=false;mode()}};
-  synth.speak(u);
- }
+ if(talk&&voiced)speak(message,version);
 }
 function run(raw){
  raw=raw.trim();if(!raw)return;
@@ -197,7 +233,7 @@ function syncVoice(){
  $('toggle').textContent=voiced?'Desativar voz':'Ativar voz';
  for(const id of ['voice','sound']){$(id).style.opacity=voiced?1:.5;$(id).setAttribute('aria-pressed',voiced)}
 }
-function toggleVoice(){if(!synth&&!access)return show('ÁUDIO','Voz indisponível neste navegador.',false);voiced=!voiced;stop();syncVoice()}
+function toggleVoice(){voiced=!voiced;stop();syncVoice()}
 async function fullscreen(){
  try{
   if(document.fullscreenElement)await document.exitFullscreen();
@@ -207,12 +243,9 @@ async function fullscreen(){
 $('listen').innerHTML=$('mic').innerHTML;$('voice').innerHTML=$('sound').innerHTML;
 document.querySelectorAll('[disabled]').forEach(el=>el.disabled=false);
 $('testVoice').onclick=()=>{
- const pw=$('access').value.trim();
- if(!pw&&!access){$('provider').textContent='Informe a senha da EDITH. Nunca use a chave da API aqui.';return}
- access=pw||access;$('access').value='';voiced=true;syncVoice();panel.close();
- show('EDITH','Olá, senhor. Sistemas prontos. Como posso ajudar?');
+ voiced=true;syncVoice();panel.close();
+ show('TESTE DE VOZ','Olá, senhor. Tudo pronto por aqui. O que vamos fazer hoje?');
 };
-$('localVoice').onclick=()=>{stop();access='';$('access').value='';$('provider').textContent='Voz do aparelho';voiced=!!synth;syncVoice()};
 $('enter').onclick=start;
 $('back').onclick=()=>{stop();active=false;cancelAnimationFrame(frame);$('hud').hidden=$('card').hidden=true;document.body.classList.remove('live')};
 $('card').onclick=()=>{stop();$('card').hidden=true};

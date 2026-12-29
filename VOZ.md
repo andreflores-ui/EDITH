@@ -1,14 +1,7 @@
-# Voz Jarvis em português
+# Voz da EDITH
 
-[Ouvir o modelo no Fish Audio](https://fish.audio/pt/m/a5b93aeddcc948c19ea04f0afe9d178c/)
+Abra a prévia por HTTPS em um navegador atualizado, toque no menu e escolha **Testar voz**. A primeira execução baixa a voz [Faber](https://huggingface.co/rhasspy/piper-voices/tree/main/pt/pt_BR/faber/medium) e os componentes de síntese. Use Wi-Fi. O navegador pode guardar o modelo para as próximas sessões.
 
-Para ativar, hospede esta branch na Vercel com a pasta raiz do projeto e a função Node em api/voz.mjs. GitHub Pages sozinho só oferece a voz local.
+A síntese usa Piper no aparelho, sem conta ou chave. A disponibilidade do reconhecimento pelo microfone depende do navegador e pode envolver o serviço de reconhecimento do sistema. Se a síntese falhar, a EDITH procura uma voz masculina brasileira instalada, excluindo as identificadas como Google. Se não encontrar, mantém a resposta em texto.
 
-Defina dois segredos nas variáveis de ambiente do servidor e faça um novo deploy.
-
-- FISH_API_KEY — chave de síntese do Fish Audio com crédito disponível.
-- EDITH_ACCESS — senha aleatória exclusiva de pelo menos 24 caracteres, diferente da chave do Fish Audio. Gere em um gerenciador de senhas.
-
-Abra o site por HTTPS, entre no painel, digite somente a senha EDITH_ACCESS e toque em Testar e usar Jarvis. A senha fica na memória da aba. Para desconectar, selecione Usar voz do aparelho ou recarregue a página. Nunca envie chaves pelo chat nem as salve no GitHub.
-
-A síntese envia o texto das respostas, inclusive tarefas lidas, ao Fish Audio e pode gerar custos. Restrinja o acesso ao site e configure limites de uso no provedor. Respostas com mais de 800 caracteres usam a voz local.
+Dependências do navegador: @mintplex-labs/piper-tts-web 1.0.3, ONNX Runtime Web 1.18.0, WebAssembly e Web Audio.
