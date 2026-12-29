@@ -61,6 +61,12 @@ dialog button:hover{background:#1155b044}#close{width:42px;float:right;margin:0;
 <button data-cmd="hora">◷　Data e hora</button>
 <button data-cmd="agenda">▤　Agenda local</button>
 <p>Para guardar uma tarefa nesta sessão, diga “anotar” seguido da tarefa. Diga “limpar agenda” para apagar as tarefas.</p>
+<small>VOZ • JARVIS</small>
+<a style="color:var(--c)" href="https://fish.audio/pt/m/3768284a0d3e478fbeaf843b2d9262ef/" target="_blank" rel="noopener noreferrer">Ouvir amostra no Fish Audio ↗</a>
+<p>Ao ativar, o texto das respostas vai para o Fish Audio e pode gerar cobrança. Use a senha do servidor EDITH.</p>
+<input id="access" aria-label="Senha do servidor EDITH" type="password" autocomplete="off" placeholder="Senha da EDITH" style="width:100%;padding:12px;border:1px solid #26649f;border-radius:10px">
+<button id="testVoice">Testar e usar Jarvis</button><button id="localVoice">Usar voz do aparelho</button>
+<p role="status" id="provider">Voz do aparelho</p>
 <small>SISTEMA</small><button id="toggle"></button><button id="screen">⛶　Tela cheia</button>
 <small>HISTÓRICO DA SESSÃO</small><p id="history">Nenhum comando.</p>
 </dialog>
@@ -99,7 +105,40 @@ function mode(){
  $('mode').textContent=listening?'OUVINDO':speaking?'FALANDO':'EM ESPERA';
  $('listen').setAttribute('aria-pressed',!!listening);
 }
+let access='',request=null,player=null;
+function release(){
+ request?.abort();request=null;
+ if(player){player.onended=player.onerror=null;player.pause();URL.revokeObjectURL(player.src);player=null}
+}
+async function jarvis(message,id){
+ const fail=()=>{
+  if(id!==version)return;
+  release();speaking=false;mode();
+  $('provider').textContent='Jarvis indisponível. Verifique servidor, senha e áudio.';
+  $('topic').textContent+=' • '+(synth?'VOZ LOCAL':'SEM ÁUDIO');
+  localSpeech(message);
+ };
+ try{
+  request=new AbortController();
+  $('mode').textContent='PROCESSANDO';
+  const timer=setTimeout(()=>{if(id===version)request?.abort()},19000);
+  let blob;
+  try{
+   const res=await fetch('./api/voz',{method:'POST',signal:request.signal,redirect:'error',
+    headers:{'Content-Type':'application/json',Authorization:'Bearer '+access},body:JSON.stringify({text:message})});
+   if(!res.ok||!res.headers.get('content-type')?.startsWith('audio/'))throw Error();
+   blob=await res.blob();
+  }finally{clearTimeout(timer)}
+  if(id!==version)return;
+  const a=player=new Audio(URL.createObjectURL(blob));
+  a.onended=()=>{if(id===version){release();speaking=false;mode()}};
+  a.onerror=()=>{if(player===a)fail()};
+  try{await a.play()}catch{if(player===a)fail();return}
+  if(id===version&&player===a){speaking=true;mode();$('provider').textContent='Jarvis • Fish Audio'}
+ }catch{fail()}
+}
 function stop(){
+ release();
  version++; speaking=false;
  if(listening){const r=listening;listening=null;r.abort()}
  synth?.cancel();mode();
@@ -112,10 +151,16 @@ function show(title,message,talk=true){
  start();stop();
  $('topic').textContent=title;$('answer').textContent=message;$('card').hidden=false;
  if(talk&&voiced){
+  if(access && message.length<=800)jarvis(message,version);
+  else localSpeech(message);
+ }
+}
+function localSpeech(message){
+ if(synth){
   const id=version,u=new SpeechSynthesisUtterance(message);
   u.lang='pt-BR';
-  const v=synth.getVoices().find(v=>v.lang==='pt-BR'&&/natural|luciana|francisca/i.test(v.name));
-  if(v)u.voice=v;
+  const v=synth.getVoices().find(v=>v.lang==='pt-BR'&&/antonio|antônio|felipe|daniel|humberto|ricardo|\bmale\b/i.test(v.name));
+  if(v)u.voice=v;u.pitch=.87;u.rate=.97;
   u.onstart=()=>{if(id===version){speaking=true;mode()}};
   u.onend=u.onerror=()=>{if(id===version){speaking=false;mode()}};
   synth.speak(u);
@@ -152,7 +197,7 @@ function syncVoice(){
  $('toggle').textContent=voiced?'Desativar voz':'Ativar voz';
  for(const id of ['voice','sound']){$(id).style.opacity=voiced?1:.5;$(id).setAttribute('aria-pressed',voiced)}
 }
-function toggleVoice(){if(!synth)return show('ÁUDIO','Voz indisponível neste navegador.',false);voiced=!voiced;stop();syncVoice()}
+function toggleVoice(){if(!synth&&!access)return show('ÁUDIO','Voz indisponível neste navegador.',false);voiced=!voiced;stop();syncVoice()}
 async function fullscreen(){
  try{
   if(document.fullscreenElement)await document.exitFullscreen();
@@ -161,6 +206,13 @@ async function fullscreen(){
 }
 $('listen').innerHTML=$('mic').innerHTML;$('voice').innerHTML=$('sound').innerHTML;
 document.querySelectorAll('[disabled]').forEach(el=>el.disabled=false);
+$('testVoice').onclick=()=>{
+ const pw=$('access').value.trim();
+ if(!pw&&!access){$('provider').textContent='Informe a senha da EDITH. Nunca use a chave da API aqui.';return}
+ access=pw||access;$('access').value='';voiced=true;syncVoice();panel.close();
+ show('EDITH','Olá, senhor. Sistemas prontos. Como posso ajudar?');
+};
+$('localVoice').onclick=()=>{stop();access='';$('access').value='';$('provider').textContent='Voz do aparelho';voiced=!!synth;syncVoice()};
 $('enter').onclick=start;
 $('back').onclick=()=>{stop();active=false;cancelAnimationFrame(frame);$('hud').hidden=$('card').hidden=true;document.body.classList.remove('live')};
 $('card').onclick=()=>{stop();$('card').hidden=true};
