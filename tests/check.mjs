@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
+import chat from '../api/chat.mjs';
+const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+const storage=new Map();
+const noop=()=>{};
+function app(){
+ const ctx=new Proxy({createRadialGradient:()=>({addColorStop:noop})},{get:(o,k)=>o[k]||noop});
+ const el=()=>({style:{},value:'',getContext:()=>ctx,close:noop,setAttribute:noop,click(){this.onclick()}});
+ const nodes={};
+ for(const [,id] of html.matchAll(/ id="?([a-zA-Z]+)[" >]/g))nodes[id]=el();
+ const document={addEventListener:noop,getElementById:id=>nodes[id],body:{classList:{add:noop,remove:noop}},querySelectorAll:()=>[],querySelector:el};
+ const env=vm.createContext({document,window:{},matchMedia:()=>({matches:false}),requestAnimationFrame:noop,cancelAnimationFrame:noop,
+  localStorage:{getItem:k=>storage.get(k),setItem:(k,v)=>storage.set(k,v)},performance,confirm:()=>true,AbortSignal,AbortController,setTimeout,clearTimeout,
+  fetch:async()=>({json:async()=>({current:{temperature_2m:22},daily:{temperature_2m_min:[14],temperature_2m_max:[24]}})})});
+ const run=code=>vm.runInContext(code,env);
+ run(html.split('<script>')[1].split('</script>')[0]);
+ return {env,nodes,run};
+}
+let a=app();
+a.nodes.enter.click();assert.match(a.nodes.answer.textContent,/Bom dia|Boa tarde|Boa noite/);
+a.run("run('me chame de Alex');run('anotar aula');run('lembre que adoro livros')");
+a=app();
+a.run("run('papai chegou')");
+assert.match(a.nodes.answer.textContent,/Alex/);assert.match(a.nodes.answer.textContent,/aula/);
+a.run("run('minhas memórias')");assert.match(a.nodes.answer.textContent,/livros/);
+await a.run("profile.place={name:'Teste',lat:0,lon:0};brief()");
+assert.match(a.nodes.answer.textContent,/22 °C/);
+a.env.fetch=async()=>({ok:true,json:async()=>({provider:'Groq',answer:'um livro'})});
+await a.run("access='mock';ask('recomende algo')");
+a=app();
+assert.match(a.run("messages('por quê?')[0].content"),/livros/);
+assert.equal(a.run("messages('por quê?').at(-2).content"),'um livro');
+a.nodes.forget.click();assert.equal(app().run('profile.turns.length+profile.notes.length'),0);
+process.env.EDITH_ACCESS='x'.repeat(30);
+process.env.GROQ_FREE_KEY='mock';process.env.OPENROUTER_API_KEY='mock';
+const messages=[{role:'user',content:'oi'}],calls=[];
+async function send(pass){
+ const res={code:200,setHeader:noop,status(n){this.code=n;return this},json(x){this.data=x}};
+ await chat({method:'POST',headers:{authorization:'Bearer '+pass},body:{messages}},res);
+ return res;
+}
+global.fetch=async(url,options)=>{
+ const payload=JSON.parse(options.body);
+ calls.push(payload);
+ return url.includes('groq')?new Response('',{status:429,headers:{'retry-after':'30'}}):Response.json({choices:[{message:{content:'Olá'}}]});
+};
+assert.equal((await send('wrong')).code,401);assert.equal(calls.length,0);
+assert.equal((await send(process.env.EDITH_ACCESS)).data.provider,'OpenRouter');
+assert.equal(calls.length,2);assert.deepEqual(calls[0].messages,calls[1].messages);
+assert.equal(calls[1].model,'openrouter/free');assert.equal(calls[1].provider.max_price.completion,0);
+await send(process.env.EDITH_ACCESS);assert.equal(calls.length,3);
+global.fetch=async()=>new Response('',{status:503});
+assert.equal((await send(process.env.EDITH_ACCESS)).code,503);
+console.log('OK: greeting, weather, persistent memory, access, quota failover, cooldown and outage');
