@@ -91,6 +91,10 @@ dialog input:focus-visible{outline:1px solid #51ccff}
 <button id="connect">Conectar servidor</button><p id="connection" role="status"></p></details>
 <small>VOZ • FABER</small>
 <p>Voz masculina brasileira. A primeira reprodução baixa o modelo e os arquivos de fala. Prefira Wi-Fi.</p>
+<label>Tom da voz
+<select id="tone" style="display:block;width:100%;margin-top:6px;padding:11px;background:#06172d;color:#e4f2ff;border:1px solid #265680;border-radius:9px;font:inherit">
+<option value="medium">Médio</option><option value="deep" selected>Grave</option><option value="bass">Mais grave</option>
+</select></label>
 <button id="testVoice">▷　Testar voz</button>
 <p role="status" id="provider">Faber • Português do Brasil</p>
 <small>SISTEMA</small><button id="toggle"></button><button id="screen">⛶　Tela cheia</button>
@@ -136,15 +140,31 @@ const sources=new Set();
 let engine, context, queue=Promise.resolve(), speechJob=0;
 // One shared voice chain keeps the same timbre across sentence boundaries.
 let voiceBus;
-const voiceRate=.965;
+const tones={medium:.965,deep:.895,bass:.85};
+// Measure only active speech so longer pauses do not increase the volume.
+function speechGain(samples,rate){
+ const size=Math.max(1,Math.round(rate*.04)),energy=[];
+ let loudest=0;
+ for(let i=0;i<samples.length;i+=size){
+  let power=0;
+  const end=Math.min(i+size,samples.length);
+  for(let j=i;j<end;j++)power+=samples[j]*samples[j];
+  power/=end-i;
+  energy.push(power);loudest=Math.max(loudest,power);
+ }
+ if(loudest<.0001)return 1;
+ const activeFrames=energy.filter(x=>x>loudest*.02);
+ const rms=Math.sqrt(activeFrames.reduce((sum,x)=>sum+x,0)/activeFrames.length);
+ return Math.min(1.8,Math.max(.45,.115/rms));
+}
 function voiceOutput(){
  if(voiceBus)return voiceBus;
  const body=context.createBiquadFilter(),soft=context.createBiquadFilter();
- body.type='peaking';body.frequency.value=190;body.Q.value=.8;body.gain.value=1.6;
- soft.type='highshelf';soft.frequency.value=4600;soft.gain.value=-2.2;
+ body.type='peaking';body.frequency.value=155;body.Q.value=.8;body.gain.value=2.4;
+ soft.type='highshelf';soft.frequency.value=4300;soft.gain.value=-2.6;
  const level=context.createDynamicsCompressor();
- level.threshold.value=-18;level.knee.value=12;level.ratio.value=1.7;
- level.attack.value=.016;level.release.value=.18;
+ level.threshold.value=-20;level.knee.value=14;level.ratio.value=3;
+ level.attack.value=.009;level.release.value=.22;
  body.connect(soft);soft.connect(level);level.connect(context.destination);
  voiceBus=body;return body;
 }
@@ -177,7 +197,7 @@ function backup(text,id){
  }
  $('provider').textContent='Voz alternativa • '+v.name;
  const u=new SpeechSynthesisUtterance(text);
- u.lang='pt-BR';u.voice=v;u.rate=.97;u.pitch=.94;
+ u.lang='pt-BR';u.voice=v;u.rate=.97;u.pitch={medium:.94,deep:.83,bass:.76}[profile.tone];
  u.onstart=()=>{if(id===version){speaking=true;mode()}};
  u.onend=u.onerror=()=>{if(id===version){speaking=false;mode()}};
  synth.speak(u);
@@ -205,6 +225,7 @@ async function speak(message,id){
   const session=await deadline(loadVoice(),90000);
   if(id!==version)return;
   const chunks=text.match(/.{1,235}(?:[.!?](?=\s|$)|\s|$)|.{1,236}/gu)||[text];
+  const voiceRate=tones[profile.tone];
   let next=0;
   for(let i=0;i<chunks.length;i++){
    if(id!==version)return;
@@ -217,7 +238,9 @@ async function speak(message,id){
    if(id!==version)return;
    if(context.state!=='running')throw Error();
    const node=context.createBufferSource();
-   node.buffer=buffer;node.playbackRate.value=voiceRate;node.connect(voiceOutput());
+   node.buffer=buffer;node.playbackRate.value=voiceRate;const trim=context.createGain();
+   trim.gain.value=speechGain(buffer.getChannelData(0),buffer.sampleRate);
+   node.connect(trim);trim.connect(voiceOutput());
    const start=Math.max(context.currentTime,next);
    next=start+buffer.duration/voiceRate+.09;
    const last=i===chunks.length-1;
@@ -261,6 +284,9 @@ function save(){
  try{localStorage.setItem(storageKey,JSON.stringify(profile))}catch{storageWarning()}
 }
 refresh();
+if(!Object.hasOwn(tones,profile.tone))profile.tone='deep';
+$('tone').value=profile.tone;
+$('tone').onchange=()=>{profile.tone=$('tone').value;save()};
 $('name').value=profile.name;
 $('name').oninput=e=>{profile.name=e.target.value.trim();save()};
 $('cityForm').onsubmit=async e=>{
