@@ -49,7 +49,7 @@ dialog label,dialog summary,dialog a{display:block;font-size:14px;color:#85d8ff;
 dialog summary{cursor:pointer}dialog input:not(#command input){display:block;width:100%;margin:6px 0 10px;padding:11px;border:1px solid #265680;background:#06172d;border-radius:9px}
 dialog input:focus-visible{outline:1px solid #51ccff}
 #install,#cityForm button,#online,#connect{background:#10315c;border-color:#1b5a96}
-#card{max-height:min(54dvh,calc(100dvh - 166px));overflow-wrap:anywhere;animation:arrival .3s ease-out}
+#card{max-height:min(54dvh,calc(100dvh - 166px));overflow-wrap:anywhere;animation:arrival .12s ease-out}
 @keyframes arrival{from{opacity:0;transform:translateY(8px)}}
 @media(prefers-reduced-motion:reduce){#card{animation:none}}
 </style>
@@ -140,7 +140,7 @@ function mode(){
  $('listen').setAttribute('aria-pressed',!!listening);
 }
 const sources=new Set();
-let engine, context, queue=Promise.resolve(), speechJob=0;
+let engine, context, queue=Promise.resolve();
 // One shared voice chain keeps the same timbre across sentence boundaries.
 let voiceBus;
 const tones={medium:.965,deep:.895,bass:.85};
@@ -191,19 +191,53 @@ function nativeVoice(){
  /ant[oô]nio|felipe|daniel|humberto|ricardo|thiago|mac[eé]rio|ben[ií]cio|donato|f[aá]bio|\bmale\b/i.test(v.name))
  .sort((a,b)=>score(b)-score(a))[0];
 }
+function reveal(id){
+ if(id!==version)return;
+ $('card').hidden=false;
+ $('card').scrollTop=0;
+}
+function voiceStarted(id){
+ if(id!==version)return;
+ speaking=true;mode();reveal(id);
+}
+// Match the first audible sample, including the device's output delay.
+function syncFirstClip(id,at){
+ const latency=(context.baseLatency||0)+(context.outputLatency||0);
+ const began=performance.now();
+ function frameReady(){
+  if(id!==version||speaking)return;
+  const output=context.getOutputTimestamp?.().contextTime;
+  const clock=output>0?output:context.currentTime-latency;
+  if(clock>=at||performance.now()-began>900)return voiceStarted(id);
+  requestAnimationFrame(frameReady);
+ }
+ requestAnimationFrame(frameReady);
+}
+const clips=new Map();
+function speechParts(text){
+ const parts=[];
+ while(text.length>105){
+  const end=text.slice(0,105).search(/[.!?;](?=\s)/u);
+  let cut=end>=15?end+1:text.lastIndexOf(' ',100);
+  if(cut<15)cut=100;
+  parts.push(text.slice(0,cut).trim());text=text.slice(cut).trim();
+ }
+ if(text)parts.push(text);
+ return parts;
+}
 function backup(text,id){
  if(id!==version)return;
  const v=nativeVoice();
  if(!v){
   mode();
   $('provider').textContent='Não foi possível carregar Faber. Confira a conexão e tente testar novamente.';
-  $('topic').textContent+=' • SEM ÁUDIO';mode();return;
+  $('topic').textContent+=' • SEM ÁUDIO';reveal(id);return;
  }
  $('provider').textContent='Voz alternativa • '+v.name;
  const u=new SpeechSynthesisUtterance(text);
  u.lang='pt-BR';u.voice=v;u.rate=.97;u.pitch={medium:.94,deep:.83,bass:.76}[profile.tone];
- u.onstart=()=>{if(id===version){speaking=true;mode()}};
- u.onend=u.onerror=()=>{if(id===version){speaking=false;mode()}};
+ u.onstart=()=>voiceStarted(id);
+ u.onend=u.onerror=()=>{if(id===version){if(!speaking)reveal(id);speaking=false;mode()}};
  synth.speak(u);
 }
 function loadVoice(){
@@ -211,8 +245,7 @@ function loadVoice(){
   engine=import('https://cdn.jsdelivr.net/npm/@mintplex-labs/piper-tts-web@1.0.3/dist/piper-tts-web.js')
    .catch(()=>import('https://cdn.jsdelivr.net/npm/@mintplex-labs/piper-tts-web@1.0.1/dist/piper-tts-web.js'))
    .then(({TtsSession,predict})=>TtsSession?.create ? TtsSession.create({voiceId:'pt_BR-faber-medium',progress:({loaded,total})=>{
-    if(total>0&&!active&&$('enter').hidden)$('state').textContent='PREPARANDO VOZ '+Math.min(100,Math.round(100*loaded/total))+'%';
-    if(total>0&&speechJob===version&&active&&!speaking)$('mode').textContent='VOZ '+Math.min(100,Math.round(100*loaded/total))+'%';
+    if(total>0&&!active&&$('enter').hidden)$('state').textContent='CARREGANDO '+Math.min(100,Math.round(100*loaded/total))+'%';
    }}) : {predict:text=>predict({text,voiceId:"pt_BR-faber-medium"})}).catch(e=>{engine=null;throw e});
  }
  return engine;
@@ -227,40 +260,48 @@ function playClip(buffer,id,next,last){
    node.buffer=buffer;node.playbackRate.value=voiceRate;const trim=context.createGain();
    trim.gain.value=speechGain(buffer.getChannelData(0),buffer.sampleRate);
    node.connect(trim);trim.connect(voiceOutput());
-   const start=Math.max(context.currentTime,next);
+   const first=next===0;
    const samples=buffer.getChannelData(0);
    let skip=0;
    while(skip<samples.length&&Math.abs(samples[skip])<.003)skip++;
    const offset=Math.max(0,Math.min(skip/buffer.sampleRate-.025,.35,buffer.duration-.01));
-   next=start+(buffer.duration-offset)/voiceRate+.09;
+   const start=Math.max(context.currentTime,next);
+   next=start+(buffer.duration-offset)/voiceRate+.06;
 
    sources.add(node);
-   node.onended=()=>{sources.delete(node);node.disconnect();if(last&&id===version){speaking=false;mode()}};
-   node.start(start,offset);speaking=true;mode();$('provider').textContent='Faber • Português do Brasil';
+   node.onended=()=>{sources.delete(node);node.disconnect();if(last&&id===version){if(!speaking)reveal(id);speaking=false;mode()}};
+   node.start(start,offset);
+   if(first)syncFirstClip(id,start+Math.max(0,skip/buffer.sampleRate-offset)/voiceRate);
+   $('provider').textContent='Faber • Português do Brasil';
  return next;
 }
 async function speak(message,id){
  const text=message.replace(/(\d{1,2}):(\d{2})/g,(_,h,m)=>Number(h)+(Number(h)===1?' hora':' horas')+(Number(m)?' e '+Number(m)+(Number(m)===1?' minuto':' minutos'):''))
  .replace(/([^.!?\s])\n/g,'$1. ').replace(/\s+/g,' ').trim();
  if(!context||context.state==='closed')return backup(text,id);
- speechJob=id;$('mode').textContent='PREPARANDO VOZ';
  try{
   const session=await deadline(loadVoice(),90000);
   if(id!==version)return;
-  const chunks=text.match(/.{1,235}(?:[.!?](?=\s|$)|\s|$)|.{1,236}/gu)||[text];
-
+  const chunks=speechParts(text);
   let next=0;
   for(let i=0;i<chunks.length;i++){
    if(id!==version)return;
-   const chunk=chunks[i].trim();
-   const job=queue.then(()=>id===version?session.predict(chunk):null);
-   queue=job.catch(()=>{});
-   const blob=await deadline(job,25000);
+   const chunk=chunks[i];
+   let buffer=clips.get(chunk);
+   if(!buffer){
+    const job=queue.then(()=>id===version?session.predict(chunk):null);
+    queue=job.catch(()=>{});
+    const blob=await deadline(job,25000);
+    if(id!==version)return;
+    buffer=await context.decodeAudioData(await blob.arrayBuffer());
+    if(id!==version)return;
+    if(clips.size>=10)clips.delete(clips.keys().next().value);
+    clips.set(chunk,buffer);
+   }
+   if(context.state!=='running')await deadline(context.resume(),2500);
    if(id!==version)return;
-   const buffer=await context.decodeAudioData(await blob.arrayBuffer());
-   if(id!==version)return;
-   if(context.state!=='running')throw Error();
    next=playClip(buffer,id,next,i===chunks.length-1);
+   if(i===0&&chunks.length>1)await new Promise(resolve=>setTimeout(resolve,100));
   }
  }catch{
   if(id===version){const started=speaking;release();speaking=false;mode();if(!started)backup(text,id)}
@@ -279,8 +320,9 @@ function start(){
 }
 function show(title,message,talk=true){
  start();stop();
- $('topic').textContent=title;$('answer').textContent=message;$('card').hidden=false;$('card').scrollTop=0;
- if(talk&&voiced)speak(message,version);
+ $('topic').textContent=title;$('answer').textContent=message;$('card').hidden=true;
+ if(talk&&voiced){$('mode').textContent='';speak(message,version)}
+ else reveal(version);
 }
 const storageKey='edith.personal.v1';
 let profile={name:'',place:null,notes:[],turns:[],tasks:[],local:false,muted:false};
@@ -408,7 +450,7 @@ function prepareOpening(){
 async function brief(){
  stop();
  const id=version,key=openingKey();
- if(active){$('card').hidden=true;$('mode').textContent='PREPARANDO RESUMO'}
+ if(active){$('card').hidden=true;$('mode').textContent=''}
  const item=readyOpening(key)?prepared:await prepareOpening();
  if(id!==version)return;
  if(openingKey()!==item.key)return brief();
@@ -416,12 +458,13 @@ async function brief(){
  start();
  $('topic').textContent='RESUMO DO DIA  ·  '+d.time;
  $('answer').textContent=d.greet+'\n'+d.date+'\n\n'+item.line+'\n\n'+item.plan;
- $('card').scrollTop=0;$('card').hidden=false;
- if(!voiced){mode();return}
+ $('card').hidden=true;
+ if(!voiced){reveal(id);mode();return}
+ $('mode').textContent='';
  if(!item.buffer||!context)return backup(item.text,id);
  try{
   if(context.state!=='running'){
-   $('mode').textContent='ATIVANDO ÁUDIO';
+
    await deadline(context.resume(),2500);
   }
   if(id!==version)return;
@@ -631,10 +674,10 @@ async function ask(q){
 }
 $('forget').onclick=()=>{
  if(!confirm('Apagar memórias, nome e conversas salvas neste navegador?'))return;
- stop();profile.turns=[];profile.notes=[];profile.name='';$('name').value='';$('card').hidden=true;save();
+ stop();clips.clear();profile.turns=[];profile.notes=[];profile.name='';$('name').value='';$('card').hidden=true;save();
 };
 $('clearTasks').onclick=()=>{
- if(confirm('Apagar todas as tarefas?')){stop();profile.tasks=[];save();$('card').hidden=true}
+ if(confirm('Apagar todas as tarefas?')){stop();clips.clear();profile.tasks=[];save();$('card').hidden=true}
 };
 function run(raw){
  raw=raw.trim().replace(/^jarvis[,\s]+/i,'').slice(0,800);if(!raw)return;
