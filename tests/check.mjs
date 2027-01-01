@@ -509,3 +509,37 @@ assert.match(streamApp.run("sheetRows('grades')[1][4]"),/AVERAGE/);
 assert.match(streamApp.run("sheetRows('budget')[11][3]"),/SUM/);
 assert.equal(streamApp.run("sheetRows('stock')[1][4]"),'=B2+C2-D2');
 console.log('OK: qualified free model, provider pin, streaming partial answer, no retries after output, local sheet templates');
+
+// One command automatically requests a real workbook, presents it and starts the download.
+const sheetApp=app(),sheetCalls=[],downloaded=[];
+const sheetEngine=await import('../spreadsheet.mjs');
+sheetApp.env.sheetEngine=sheetEngine;
+sheetApp.run('loadSheetEngine=async()=>sheetEngine;cloud=true;voiced=false');
+sheetApp.nodes.sheet.showModal=()=>{sheetApp.nodes.sheet.open=true};
+sheetApp.env.Blob=Blob;
+sheetApp.env.URL={createObjectURL:()=> 'blob:sheet-test',revokeObjectURL:noop};
+sheetApp.env.document.createElement=()=>({click(){downloaded.push(this.download)}});
+sheetApp.env.setTimeout=(fn,ms)=>ms===10000?0:setTimeout(fn,ms);
+sheetApp.env.window.puter={auth:{isSignedIn:()=>true},ai:{
+ listModels:async()=>[{id:'sheet:free'}],
+ chat:async(messages,opts)=>{sheetCalls.push({messages,opts});return {message:{content:JSON.stringify({title:'Controle mensal',rows:[['Mês','Receita (R$)','Despesa (R$)','Saldo (R$)'],['Janeiro',2000,500,'=B2-C2']],chart:{type:'bar',category:0,series:[1,2,3],title:'Resumo mensal'}})}}}
+}};
+await sheetApp.run("run('Jarvis, quero que você crie uma planilha financeira com gráfico')");
+assert.equal(sheetCalls.length,1);
+assert.equal(downloaded.length,1);
+assert.equal(downloaded[0],'Controle-mensal.xlsx');
+assert.match(sheetApp.nodes.sheetStatus.textContent,/Planilha criada pela IA/);
+assert.match(sheetApp.nodes.sheetStatus.textContent,/gráfico incluído/);
+assert.equal(sheetApp.nodes.downloadSheet.hidden,false);
+assert.equal(sheetApp.nodes.sheetEditor.open,false);
+assert.equal(sheetApp.run("sheetIntent('como fazer uma planilha')"),false);
+sheetApp.run('cloud=false;profile.local=false');
+await sheetApp.run("run('Jarvis, faça uma planilha de controle financeiro com saldo mensal e gráficos')");
+assert.equal(downloaded.length,2);
+assert.match(sheetApp.nodes.sheetStatus.textContent,/Modelo local/);
+assert.match(sheetApp.nodes.sheetData.value,/Dezembro/);
+assert.match(sheetApp.nodes.sheetData.value,/SUM\(B\$2:B13\)/);
+await sheetApp.run("run('crie uma planilha de viagens internacionais')");
+assert.equal(downloaded.length,2);
+assert.match(sheetApp.nodes.sheetStatus.textContent,/Conecte uma IA/);
+console.log('OK: automatic command-to-XLSX, customized AI data, embedded chart, automatic download, offline template and honest unavailable status');
