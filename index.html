@@ -250,10 +250,11 @@ body:has(dialog[open]) .coreRing{animation-play-state:paused}
 
 <p>Somente modelos gratuitos. Ao conectar, as perguntas, o nome, até 12 memórias e 6 trocas recentes poderão ser enviados ao Puter e aos modelos selecionados. Use uma conta autorizada. Não informe chaves nem dados de pagamento.</p>
 <button id="online">Conectar IA externa</button>
-<button id="testAI">Testar se a IA responde</button>
+<button id="testAI">Testar Puter</button>
 <p><strong>OpenRouter · alternativa ao Puter</strong></p>
 <p>Conecte sua conta OpenRouter para usar o roteador gratuito. Suas perguntas e imagens serão enviadas ao OpenRouter. O JARVIS solicita apenas modelos de preço zero; não adicione créditos para este uso. A autorização é feita no site do OpenRouter e vale nesta aba até recarregar.</p>
-<button id="routerConnect">Conectar OpenRouter gratuito</button><p id="routerInfo" role="status">Não conectado.</p>
+<button id="routerConnect">Conectar OpenRouter gratuito</button>
+<button id="testRouter">Testar OpenRouter</button><p id="routerInfo" role="status">Não conectado.</p>
 <p id="onlineInfo" role="status">Ao conectar, o JARVIS tentará reconectar neste navegador até você desconectar.</p>
 <details id="server"><summary>Servidor de IA opcional</summary>
 <p>Para um servidor já configurado. Ao conectar, perguntas, memórias e até seis trocas recentes podem ser enviadas à Groq e ao OpenRouter. A senha só fica nesta aba.</p>
@@ -486,7 +487,7 @@ function boot(vault){
 'use strict';
 const $=id=>document.getElementById(id), panel=$('panel');
 const synth=window.speechSynthesis, Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
-let active=false, speaking=false, listening=null, thinking=false, voiced=true, frame, version=0;
+let active=false, speaking=false, listening=null, thinking=false, voicePreparing=false, voiced=true, frame, version=0;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let lastPaint=null,orbTime=0,orbEnergy=0,voiceImpulse=0,micActive=false,voiceMeter,meterSamples,drawnEnergy=-1;
 function orbTarget(dt){
@@ -526,10 +527,10 @@ function paint(ms){
  scheduleOrb();
 }
 function mode(){
- $('mode').textContent=listening?'OUVINDO':speaking?'FALANDO':'EM ESPERA';
+ $('mode').textContent=listening?'OUVINDO':speaking?'FALANDO':voicePreparing?'PREPARANDO VOZ':'EM ESPERA';
  $('listen').setAttribute('aria-pressed',!!listening);
  $('listen').hidden=!!listening;
- $('stopTalk').hidden=!listening&&!speaking&&!thinking;
+ $('stopTalk').hidden=!listening&&!speaking&&!thinking&&!voicePreparing;
  $('stopTalk').textContent=listening?'Parar de falar':thinking?'Cancelar consulta':'Parar JARVIS';
  $('stopTalk').disabled=false;
  scheduleOrb();
@@ -602,7 +603,7 @@ function reveal(id){
 }
 function voiceStarted(id){
  if(id!==version)return;
- speaking=true;mode();reveal(id);
+ voicePreparing=false;speaking=true;mode();reveal(id);
 }
 // Match the first audible sample, including the device's output delay.
 function syncFirstClip(id,at){
@@ -621,7 +622,7 @@ const clips=new Map();
 // The visible answer and history keep their formatting. Only speech is simplified.
 function spokenText(message){
  return String(message)
-  .replace(/```[\s\S]*?(?:```|$)/g,' ')
+  .replace(/^```[^\n]*$/gm,' ')
   .replace(/!?\[([^\]]+)\]\([^)]+\)/g,'$1')
   .replace(/(?:https?:\/\/|www\.)\S+/gi,' ')
   .replace(/\d\uFE0F?\u20E3|[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}\uFE0F\u200D\u20E3]/gu,' ')
@@ -638,48 +639,46 @@ function spokenText(message){
   .replace(/\s+([.,?!])/g,'$1').replace(/[.,!?]+([.!?])/g,'$1')
   .replace(/^[,!.? ]+|[, ]+$/g,'').trim();
 }
-function shortReply(text){
- const clean=spokenText(text);
- if(clean.length<=215)return clean;
- const sentences=clean.match(/.*?[.!?](?=\s|$)/g)||[];
- let result='';
- for(const s of sentences.slice(0,2)){
-  if(result.length+s.length>210)break;
-  result+=s;
- }
- if(result.trim().length>=20)return result.trim();
- const first=clean.slice(0,175).replace(/\s+\S*$/,'').replace(/[,.]+$/,'');
- return first+'. O restante está na tela.';
-}
-function speechParts(text){
+function speechParts(text,limit=340){
  const parts=[];
- while(text.length>340){
-  const section=text.slice(0,335);
+ while(text.length>limit){
+  const section=text.slice(0,limit-5);
   const breaks=[...section.matchAll(/[.!?](?=\s)/g)];
   let cut=breaks.at(-1)?.index+1;
   if(!(cut>35))cut=section.lastIndexOf(', ')+1;
-  if(cut<60)cut=section.lastIndexOf(' ');
-  if(cut<1)cut=335;
+  if(cut<Math.min(60,limit/3))cut=section.lastIndexOf(' ');
+  if(cut<1)cut=limit-5;
   parts.push(text.slice(0,cut).trim());text=text.slice(cut).trim();
  }
  if(text)parts.push(text);
  return parts;
 }
+function finishSpeech(id){
+ if(id!==version)return;
+ voicePreparing=false;speaking=false;reveal(id);mode();
+}
 function backup(text,id,voice=null){
  if(id!==version)return;
- const v=voice||nativeVoice();
+ const v=voice||nativeVoice()||synth?.getVoices().find(v=>/^pt[-_]BR$/i.test(v.lang));
  if(!v){
-  mode();
-  $('provider').textContent='Não foi possível carregar Faber. Confira a conexão e tente testar novamente.';
-  $('topic').textContent+=' • SEM ÁUDIO';reveal(id);return;
+  $('provider').textContent='Não foi possível carregar a voz. Confira a conexão e tente testar novamente.';
+  $('topic').textContent+=' • SEM ÁUDIO';finishSpeech(id);return;
  }
  $('provider').textContent='Voz alternativa • '+v.name;
- const u=new SpeechSynthesisUtterance(text);
- u.lang='pt-BR';u.voice=v;u.rate=1.04;u.pitch={medium:1,deep:.97,bass:.92}[profile.tone];
- u.onstart=()=>{if(id===version){voiceImpulse=1;voiceStarted(id)}};
- u.onboundary=()=>{if(id===version)voiceImpulse=1};
- u.onend=u.onerror=()=>{if(id===version){if(!speaking)reveal(id);speaking=false;mode()}};
- synth.speak(u);
+ const chunks=speechParts(text,180);
+ let index=0;
+ function next(){
+  if(id!==version)return;
+  if(index===chunks.length)return finishSpeech(id);
+  const u=new SpeechSynthesisUtterance(chunks[index++]);
+  u.lang='pt-BR';u.voice=v;u.rate=1.04;u.pitch={medium:1,deep:.97,bass:.92}[profile.tone];
+  u.onstart=()=>{if(id===version){voiceImpulse=1;voiceStarted(id)}};
+  u.onboundary=()=>{if(id===version)voiceImpulse=1};
+  u.onend=next;
+  u.onerror=()=>{if(id===version){$('provider').textContent='A voz foi interrompida pelo navegador. Teste novamente nas configurações.';finishSpeech(id)}};
+  synth.speak(u);
+ }
+ next();
 }
 function loadVoice(){
  if(!engine){
@@ -714,7 +713,7 @@ function playClip(buffer,id,next,last){
     next=start+duration/voiceRate+.025;
 
    sources.add(node);
-   node.onended=()=>{sources.delete(node);node.disconnect();if(last&&id===version){if(!speaking)reveal(id);speaking=false;mode()}};
+   node.onended=()=>{sources.delete(node);node.disconnect();if(last&&id===version)finishSpeech(id)};
    node.start(start,offset,duration);
    if(first)syncFirstClip(id,start+Math.max(0,skip/buffer.sampleRate-offset)/voiceRate);
    $('provider').textContent='Faber • Português do Brasil';
@@ -722,23 +721,24 @@ function playClip(buffer,id,next,last){
 }
 async function speak(message,id){
  const text=spokenText(message);
- if(!text){reveal(id);mode();return}
+ if(!text){finishSpeech(id);return}
+ voicePreparing=true;mode();
  const natural=preferredVoice();
  if(natural)return backup(text,id,natural);
  if(!context||context.state==='closed')return backup(text,id);
+ const chunks=speechParts(text);
+ let next=0,index=0;
  try{
   const session=await deadline(loadVoice(),90000);
   if(id!==version)return;
-  const chunks=speechParts(text);
-  const ready=[];
-   for(let i=0;i<chunks.length;i++){
+  for(;index<chunks.length;index++){
    if(id!==version)return;
-   const chunk=chunks[i];
+   const chunk=chunks[index];
    let buffer=clips.get(chunk);
    if(!buffer){
     const job=queue.then(()=>id===version?session.predict(chunk):null);
     queue=job.catch(()=>{});
-    const blob=await deadline(job,25000);
+    const blob=await deadline(job,35000);
     if(id!==version)return;
     buffer=await context.decodeAudioData(await blob.arrayBuffer());
     if(id!==version)return;
@@ -747,18 +747,21 @@ async function speak(message,id){
    }
    if(context.state!=='running')await deadline(context.resume(),2500);
    if(id!==version)return;
-   ready.push(buffer);
-   }
-   let next=0;
-   for(let i=0;i<ready.length;i++)next=playClip(ready[i],id,next,i===ready.length-1);
+   // Start speaking as soon as the first chunk is ready, then render the others in order.
+   next=playClip(buffer,id,next,index===chunks.length-1);
+  }
  }catch{
-  if(id===version){const started=speaking;release();speaking=false;mode();if(!started)backup(text,id)}
+  if(id!==version)return;
+  // Let already scheduled audio finish; only speak the remaining text with the fallback.
+  const remaining=chunks.slice(index).join(' ');
+  const wait=Math.max(0,(next-(context?.currentTime||0))*1000);
+  setTimeout(()=>{if(id===version){release();if(remaining)backup(remaining,id);else finishSpeech(id)}},wait);
  }
 }
 function stop(){
  cancelAI();
  release();
- version++; speaking=false;thinking=false;micActive=false;voiceImpulse=0;
+ version++; speaking=false;voicePreparing=false;thinking=false;micActive=false;voiceImpulse=0;
  if(listening){const r=listening;listening=null;r.abort()}
  synth?.cancel();mode();
 }
@@ -1149,7 +1152,7 @@ async function restoreRouter(){
  try{
   if(typeof location.search!=='string'||!location.search.includes('jarvis_router_state='))return;
   const engine=await routerEngine();routerKey=await engine.finishRouterAuth(location,history,sessionStorage)||'';
-  if(routerKey){routerHealth='unknown';$('routerConnect').textContent='Desconectar OpenRouter';$('routerInfo').textContent='Autorizado. Use Testar se a IA responde ou faça uma pergunta.'}
+  if(routerKey){routerHealth='unknown';$('routerConnect').textContent='Desconectar OpenRouter';$('routerInfo').textContent='Autorizado. Use Testar OpenRouter ou faça uma pergunta.'}
  }catch(e){$('routerInfo').textContent=e.message||'Não foi possível autorizar OpenRouter.'}
 }
 $('routerConnect').onclick=async()=>{
@@ -1191,22 +1194,23 @@ $('online').onclick=async()=>{
   const available=freeModels(await modelCatalog(client,10000));
   if(!available.length)return cloudState(false,'Nenhum modelo gratuito disponível agora. Use a IA do aparelho.');
   access='';$('connect').textContent='Conectar servidor';$('connection').textContent='';
-  cloudState(true,available.length+' modelos gratuitos • '+(rememberCloud(true)?'Reconexão automática ativa.':'Conectado somente nesta aba.'));
+  paused.clear();catalogUntil=Date.now()+60000;cloudState(true,available.length+' modelos gratuitos • '+(rememberCloud(true)?'Reconexão automática ativa.':'Conectado somente nesta aba.')+' Teste a resposta antes de usar.');
  }catch{cloudState(false,'Não foi possível conectar. Confira a internet e se o navegador permite abrir a janela de login.')}
  finally{btn.disabled=false}
 };
 // Only one active provider request; partial responses are never retried on another model.
 function aiFailure(e){
- const code=[e?.error?.code,e?.error?.message,e?.code,e?.status,e?.message,typeof e==='string'?e:''].filter(Boolean).join(' ');
+ const code=[e?.error?.code,e?.error?.message,e?.error?.status,e?.code,e?.status,e?.statusCode,e?.message,typeof e==='string'?e:''].filter(Boolean).join(' ');
  if(/moderation|policy|safety|filter/i.test(code))return 'refused';
  if(/insufficient_funds|verification_required|subscription_required|payment|billing|credit/i.test(code))return 'O serviço pede créditos ou verificação. Nenhum modelo pago será usado.';
  if(/auth|unauthorized|401|403|forbidden/i.test(code))return 'Sessão do Puter inválida ou sem permissão. Reconecte nas configurações.';
  if(/429|quota|limit|capacity|overload|busy/i.test(code))return 'A cota gratuita está cheia ou o serviço está ocupado.';
  if(/timeout|AbortError/i.test(code))return 'O provedor não respondeu dentro do prazo.';
- if(/404|not_found|unknown_model|invalid_model|unsupported_model/i.test(code))return 'O modelo gratuito não está disponível no provedor.';
- if(/400|invalid_request|bad_request|unsupported/i.test(code))return 'O provedor rejeitou a configuração da consulta.';
+ if(/404|not_found|unknown_model|invalid_model|unsupported_model|upstream_provider_unavailable/i.test(code))return 'O modelo gratuito não está disponível no provedor.';
+ if(/400|invalid_request|bad_request|unsupported|invalid_argument/i.test(code))return 'O provedor rejeitou a configuração da consulta.';
  if(/network|fetch|failed to fetch/i.test(code))return 'Falha de rede ao acessar o Puter.';
- return 'O provedor gratuito está indisponível ou retornou uma resposta inválida.';
+ const safeCode=[e?.error?.code,e?.code,e?.status].find(x=>typeof x==='number'||typeof x==='string'&&/^[a-z0-9_-]{1,70}$/i.test(x));
+ return 'O provedor gratuito não retornou uma resposta válida'+(safeCode?' ('+safeCode+')':'')+'.';
 }
 async function puterExternal(context,id,images=false,onChunk=null,maxTokens=1200,validateAnswer=null){
  const client=window.puter;
@@ -1232,12 +1236,23 @@ async function puterExternal(context,id,images=false,onChunk=null,maxTokens=1200
   try{
    resetTimer(25000);
    const request=async()=>{
-    const response=await client.ai.chat(context,{model,max_tokens:maxTokens,stream:!!onChunk,signal:ctrl.signal,fallback:false,...(model.includes(':')&&!model.split(':').slice(1).join(':').match(/^(?:free|flex|priority)$/)?{provider:model.split(':')[0]}:{})});
+    const opts={model,max_tokens:maxTokens,normalize:true,signal:ctrl.signal,fallback:false};
+    // A qualified puterId already selects the provider. Do not infer a second provider from a variant suffix.
+    // Start with the most compatible request format. If a streamed call is refused before output,
+    // try the identical free model once in ordinary response mode.
+    let response;
+    try{response=await client.ai.chat(context,{...opts,stream:!!onChunk});}
+    catch(e){
+     const reason=aiFailure(e);
+     if(!onChunk||ctrl.signal.aborted||reason!=='O provedor rejeitou a configuração da consulta.')throw e;
+     response=await client.ai.chat(context,{...opts,stream:false});
+    }
+
     if(response?.message?.refusal||response?.finish_reason==='content_filter')return {refused:true};
     if(response?.[Symbol.asyncIterator]){
      for await(const part of response){
       if(cancelled||id!==version||!cloud)throw Error('cancelled');
-      if(part.type==='error')throw Error(part.message||'provider error');
+      if(part.type==='error')throw {code:part.code||part.error?.code,message:part.message||part.error?.message||'provider error'};
       if((part.type==='text'||part.type==null)&&typeof part.text==='string'){
        answer+=part.text;resetTimer(15000);
        if(onChunk)onChunk(answer);
@@ -1249,6 +1264,7 @@ async function puterExternal(context,id,images=false,onChunk=null,maxTokens=1200
      answer=Array.isArray(value)?value.map(x=>x.text||'').join(' '):typeof value==='string'?value:'';
     }
     if(!answer.trim())throw Error('empty response');
+    if(onChunk&&!response?.[Symbol.asyncIterator])onChunk(answer);
     const text=answer.trim().slice(0,maxChars);
     return {provider:model,answer:text,...(validateAnswer?{plan:validateAnswer(text)}:{})};
    };
@@ -1297,15 +1313,31 @@ async function external(context,id,images=false,onChunk=null,maxTokens=1200,vali
 }
 $('testAI').onclick=async()=>{
  stop();
- if(!hasCloud()&&!access){$('onlineInfo').textContent='Conecte uma IA externa antes de testar.';return}
+ if(!cloud){$('onlineInfo').textContent='Conecte o Puter antes de testar.';return}
  const id=version;$('testAI').disabled=true;$('onlineInfo').textContent='Enviando uma pergunta de teste…';
  try{
   const input=[{role:'user',content:'Responda somente OK.'}];
-  const result=hasCloud()?await external(input,id,false,null,30):await remote({messages:input},access);
+  paused.clear();
+  const result=await puterExternal(input,id,false,null,30);
+  if(id===version){cloudHealth=result?.answer?'ok':'failed';if(active)updateOperations()}
   if(id!==version)return;
   $('onlineInfo').textContent=result?.answer?'Teste OK: '+result.provider+' respondeu.':result?.error||'O serviço não respondeu ao teste.';
  }catch{if(id===version)$('onlineInfo').textContent='O serviço não respondeu ao teste.'}
  finally{$('testAI').disabled=false}
+};
+$('testRouter').onclick=async()=>{
+ stop();
+ if(!routerKey){$('routerInfo').textContent='Conecte o OpenRouter antes de testar.';return}
+ const id=version,btn=$('testRouter');btn.disabled=true;
+ const ctrl=externalAbort=new AbortController(),timer=setTimeout(()=>ctrl.abort(),35000);
+ $('routerInfo').textContent='Enviando uma pergunta de teste…';
+ try{
+  const engine=await routerEngine();
+  const result=await engine.routerChat(routerKey,[{role:'user',content:'Responda somente OK.'}],{signal:ctrl.signal,maxTokens:30});
+  if(id!==version)return;
+  routerHealth=result?.answer?'ok':'failed';$('routerInfo').textContent=result?.answer?'Teste OK: '+result.provider+' respondeu.':'O OpenRouter não respondeu ao teste.';
+ }catch(e){if(id===version){routerHealth='failed';$('routerInfo').textContent=e.name==='AbortError'?'OpenRouter não respondeu no prazo.':e.message||'OpenRouter indisponível.'}}
+ finally{clearTimeout(timer);if(externalAbort===ctrl)externalAbort=null;btn.disabled=false;if(id===version&&active)updateOperations()}
 };
 $('server').hidden=location.hostname.endsWith('.github.io');
 
@@ -1385,7 +1417,7 @@ async function askImages(q,images){
  if(id!==version)return;
  if(!result?.answer)return show('IMAGENS',result?.refused?'Não consegui atender a esse pedido.':(result?.error||'Nenhum modelo gratuito com visão respondeu.')+' Tente uma imagem menor ou cole o texto da questão.',false);
  $('aiState').textContent='Última resposta • '+result.provider;
- show('IMAGEM',result.answer,true,shortReply(result.answer),true);
+ show('IMAGEM',result.answer,true,result.answer,true);
 }
 
 function sheetGuidance(q){
@@ -1448,7 +1480,7 @@ async function ask(q){
  if(!result?.answer)return show('JARVIS',result?.error||'A IA está indisponível. Tente novamente mais tarde ou verifique as configurações.',false);
  profile.turns.push({q,a:result.answer});profile.turns=profile.turns.slice(-40);save();
  $('aiState').textContent='Última resposta • '+result.provider;
- show('JARVIS  ·  '+result.provider,result.answer,true,shortReply(result.answer),true);
+ show('JARVIS  ·  '+result.provider,result.answer,true,result.answer,true);
 }
 $('forget').onclick=()=>{
  if(!confirm('Apagar memórias, nome e conversas salvas neste navegador?'))return;
@@ -1910,7 +1942,7 @@ function finishListening(){
  if(listening!==r)return;
  setTimeout(()=>{if(listening===r){stop();show('MICROFONE','Não consegui concluir. Tente novamente.',false)}},4000);
 }
-$('stopTalk').onclick=()=>{if(listening)finishListening();else if(thinking){stop();$('topic').textContent='JARVIS';$('answer').textContent='Consulta cancelada.';reveal(version)}else if(speaking)stop()};
+$('stopTalk').onclick=()=>{if(listening)finishListening();else if(thinking){stop();$('topic').textContent='JARVIS';$('answer').textContent='Consulta cancelada.';reveal(version)}else if(speaking||voicePreparing)stop()};
 function listen(){
  if(listening)return finishListening();
  start();stop();

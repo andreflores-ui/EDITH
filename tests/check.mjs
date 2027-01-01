@@ -436,9 +436,11 @@ assert.equal(say('**Olá**, senhor! 🤖'), 'Olá, senhor!');
 assert.equal(say('### Agenda\n- Reunião às **14:30**.\n- [Local](https://example.com) ✅'),'Agenda. Reunião às 14 horas e 30 minutos. Local');
 assert.equal(say('**🤖**'),'');
 assert.equal(say('Em Castro, 21,5 °C.'),'Em Castro, 21,5 graus.');
-assert(upgraded.run('shortReply')('Uma resposta simples e direta. '.repeat(15)).length<100);
+const longSpeech='Uma resposta simples e direta. '.repeat(35).trim()+' Último trecho.';
+assert.equal(Array.from(upgraded.run('speechParts')(longSpeech,180)).join(' '),longSpeech);
+assert(!html.includes('O restante está na tela.'));
 assert.equal(upgraded.run('speechParts')('Uma resposta longa que deve ser falada. '.repeat(4)).length,1);
-console.log('OK: settings, name, central operation shortcuts, voice cleanup, concise response');
+console.log('OK: settings, name, central operation shortcuts, voice cleanup, full long response');
 import {workshop} from '../armor.mjs';
 const context2d={setTransform:noop,clearRect:noop,drawImage:noop,save:noop,restore:noop,fillRect:noop,putImageData:noop,createImageData:(width,height)=>({width,height,data:new Uint8ClampedArray(4*width*height)})};
 const fakeCanvas={getContext:()=>context2d,clientWidth:360,clientHeight:460};
@@ -500,7 +502,8 @@ streamApp.run('cloud=true;voiced=false;profile.turns=[]');
 await streamApp.run("ask('olá')");
 assert.equal(streamCalls.length,1);
 assert.equal(streamCalls[0].model,'openrouter:provider/sample:free');
-assert.equal(streamCalls[0].provider,'openrouter');
+assert.equal(streamCalls[0].provider,undefined);
+assert.equal(streamCalls[0].normalize,true);
 assert.equal(streamCalls[0].fallback,false);
 assert.match(streamApp.nodes.answer.textContent,/resposta parcial/);
 assert.match(streamApp.nodes.answer.textContent,/interrompida/);
@@ -598,3 +601,39 @@ await directApp.run("ask('outra curiosidade')");
 assert.equal(directApp.run('routerHealth'),'failed');
 assert.match(directApp.nodes.opsAi.textContent,/OpenRouter indisponível/);
 console.log('OK: alternate provider directly used; system card reports actual success/failure');
+
+const fullVoice=app();
+const voicedChunks=[];
+let utterance;
+fullVoice.env.SpeechSynthesisUtterance=class{constructor(text){this.text=text}};
+fullVoice.run("profile.tone='deep';");
+fullVoice.env.speechMock={getVoices:()=>[{lang:'pt-BR',name:'Antonio Natural'}],speak:u=>{utterance=u;voicedChunks.push(u.text);u.onstart()},cancel:noop};
+// A native speech engine is injected at boot for this specific regression.
+const voiceScript=html.split('function boot(vault){')[1].split('</script>')[0].trim().slice(0,-1);
+const words=fullVoice.run('spokenText')(longSpeech);
+const nativeEnv=app({auth:{isSignedIn:()=>false}});
+nativeEnv.env.SpeechSynthesisUtterance=fullVoice.env.SpeechSynthesisUtterance;
+nativeEnv.env.window.speechSynthesis=fullVoice.env.speechMock;
+// Run in a fresh block to isolate declarations.
+nativeEnv.run('{'+voiceScript+';window.startFullSpeech=(text)=>show("TESTE",text);window.stopFullSpeech=stop;}');
+nativeEnv.env.window.startFullSpeech(words);
+while(utterance){const u=utterance;utterance=null;u.onend();}
+assert.equal(voicedChunks.join(' '),words);
+assert.match(voicedChunks.at(-1),/Último trecho/);
+nativeEnv.env.window.startFullSpeech(words);const first=utterance;const length=voicedChunks.length;
+nativeEnv.env.window.stopFullSpeech();first.onend();
+assert.equal(voicedChunks.length,length);
+console.log('OK: native voice reads every chunk to the final sentence; cancellation prevents further speech');
+
+const compatibility=app(),compatCalls=[];
+compatibility.env.window.puter={auth:{isSignedIn:()=>true},ai:{
+ listModels:async()=>[{id:'demo:free',puterId:'openrouter:demo:free'}],
+ chat:async(_messages,options)=>{compatCalls.push(options);if(options.stream)throw {code:'bad_request'};return {message:{content:'Resposta completa'}}}
+}};
+compatibility.run("cloud=true;voiced=false");
+await compatibility.run("ask('Uma pergunta sem cálculo')");
+assert.equal(compatCalls.length,2);
+assert.deepEqual(compatCalls.map(o=>o.stream),[true,false]);
+assert(compatCalls.every(o=>o.model==='openrouter:demo:free'&&o.normalize===true&&o.fallback===false));
+assert.equal(compatibility.nodes.answer.textContent,'Resposta completa');
+console.log('OK: Puter retries same free model without streaming when configuration is rejected');
