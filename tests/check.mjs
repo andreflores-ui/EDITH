@@ -159,6 +159,24 @@ assert.equal(sync.nodes.card.hidden,true);
 sync.run("context.currentTime=1;window.tick()");
 assert.equal(sync.nodes.card.hidden,false);
 console.log('OK: deferred card, cancelled playback, mute, audio clock');
+// Animated core advances at animation-frame cadence and uses measured local TTS audio.
+const animated=app();
+animated.run("start();lastPaint=100;orbTime=0;paint(116)");
+assert(animated.run('orbTime')>0);
+const firstFrame=animated.run('orbTime');
+animated.run('paint(132)');
+assert(animated.run('orbTime')>firstFrame);
+animated.run("speaking=true;sources.add({});meterSamples=new Uint8Array(256);voiceMeter={getByteTimeDomainData:a=>a.fill(128)}");
+assert.equal(animated.run('orbTarget(.016)'),0);
+animated.run('voiceMeter.getByteTimeDomainData=a=>a.fill(160)');
+assert(animated.run('orbTarget(.016)')>.8);
+animated.run('speaking=false;sources.clear();listening={};micActive=true');
+assert(animated.run('orbTarget(.016)')>.6);
+animated.run('micActive=false;listening=null;voiceImpulse=0');
+assert.equal(animated.run('orbTarget(.016)'),0);
+assert(html.includes('aria-label="Cadeado holográfico de segurança"'));
+assert(!html.includes('id="brand"'));
+console.log('OK: lightweight animation cadence, local TTS signal, recognition pulse and security artwork');
 storage.clear();
 storage.set('edith.personal.v1',JSON.stringify({notes:['oldNote'],muted:true}));
 const login=async(a,password,confirm='')=>{
