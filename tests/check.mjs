@@ -489,3 +489,23 @@ student.nodes.typing.onclose();
 assert.equal(student.run('attached.length'),0);
 assert.equal(student.nodes.typed.required,true);
 console.log('OK: spreadsheet guidance, image resizing, attachment limit, free vision routing and privacy');
+
+// Stream one model only; errors after visible text retain the partial answer.
+const streamApp=app(),streamCalls=[];
+streamApp.env.window.puter={auth:{isSignedIn:()=>true},ai:{
+ listModels:async()=>[{id:'sample:free',puterId:'openrouter:provider/sample:free'},{id:'backup:free'}],
+ chat:async(m,opts)=>{streamCalls.push(opts);return (async function*(){yield {type:'text',text:'Olá, resposta parcial'};yield {type:'error',message:'provider timeout'}})()}
+}};
+streamApp.run('cloud=true;voiced=false;profile.turns=[]');
+await streamApp.run("ask('olá')");
+assert.equal(streamCalls.length,1);
+assert.equal(streamCalls[0].model,'openrouter:provider/sample:free');
+assert.equal(streamCalls[0].provider,'openrouter');
+assert.equal(streamCalls[0].fallback,false);
+assert.match(streamApp.nodes.answer.textContent,/resposta parcial/);
+assert.match(streamApp.nodes.answer.textContent,/interrompida/);
+assert.equal(streamApp.run("sheetKind('planilha de orçamento')"),'budget');
+assert.match(streamApp.run("sheetRows('grades')[1][4]"),/AVERAGE/);
+assert.match(streamApp.run("sheetRows('budget')[11][3]"),/SUM/);
+assert.equal(streamApp.run("sheetRows('stock')[1][4]"),'=B2+C2-D2');
+console.log('OK: qualified free model, provider pin, streaming partial answer, no retries after output, local sheet templates');

@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {makeXlsx,parseSheetResponse,parseTsv} from '../spreadsheet.mjs';
+import {writeFileSync} from 'node:fs';
+assert.deepEqual(parseSheetResponse('[[ "Nome", "Valor"], ["A", 12]]'),[['Nome','Valor'],['A','12']]);
+assert.throws(()=>parseSheetResponse('{"not":"table"}'));
+const x=makeXlsx(parseTsv('Nome\tNota\tMédia\nÁlvaro\t8,5\t=AVERAGE(B2:B2)\nTeste\t0\t=WEBSERVICE("https://example.com")'));
+const contents=new TextDecoder().decode(x);
+assert.match(contents,/<f>AVERAGE\(B2:B2\)<\/f>/);
+assert.match(contents,/<v>8.5<\/v>/);
+assert.doesNotMatch(contents,/<f>WEBSERVICE/);
+assert.match(contents,/Álvaro/);
+writeFileSync('/tmp/jarvis-test.xlsx',x);
+console.log('OK: valid spreadsheet structure, decimal, accents, formulas and blocked external formulas');

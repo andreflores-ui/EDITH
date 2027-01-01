@@ -4,7 +4,7 @@ Na tela de abertura, digite o código `00` para entrar no JARVIS. É um bloqueio
 
 1. Diga ou digite **configurações** e abra **Clima**. Digite sua cidade, toque em **Buscar cidade** e selecione o resultado. A previsão usa [Open-Meteo](https://open-meteo.com/).
 2. Para falar, toque no microfone. Para digitar, toque no teclado. Experimente “papai chegou”, “anotar estudar às 17 horas”, “lembre que gosto de astronomia” e “minhas memórias”.
-3. Para conversar sem conta, use **Ativar IA no aparelho** no Wi-Fi. O Qwen 2.5 de 0,5 bilhão de parâmetros baixa cerca de 512 MB mais o programa de execução e exige memória livre. O modelo é pequeno, pode errar e pode levar tempo para responder. A [voz](VOZ.md) tem download próprio.
+3. Para conversar sem conta, use **Ativar IA no aparelho** no Wi-Fi. Escolha Llama 3.2 3B (melhor qualidade, cerca de 2 GB) ou 1B (mais leve, cerca de 1 GB). O modelo antigo foi desativado e o novo download depende de autorização pelo botão de ativação. O modelo local pode errar e exige memória livre. A [voz](VOZ.md) tem download próprio.
 
 Por privacidade, escolha a cidade no aparelho. Apenas o nome pesquisado e as coordenadas da cidade são usados para a busca e previsão. A agenda é uma lista de tarefas própria, sem sincronização com outros calendários.
 
@@ -24,7 +24,7 @@ As respostas de IA usam o nome, até 12 notas recentes abreviadas e as últimas 
 
 ## IA externa no GitHub Pages
 
-Em **Configurações**, abra **Inteligência artificial** e escolha **Conectar IA externa** e depois **Entrar no Puter**. O JARVIS tenta reutilizar a sessão válida do Puter neste navegador. Use **Desconectar IA externa** para desativar a reconexão. A senha não é armazenada pelo JARVIS. Se a sessão expirar, entre novamente. Apenas modelos marcados com `:free` entram na seleção. O catálogo de modelos é reutilizado por cinco minutos e o último modelo gratuito que respondeu é priorizado. O JARVIS tenta até três por pergunta, com um limite de 18 segundos para consultas comuns e 27 segundos para consultas detalhadas ou imagens (sem contar eventual reconexão e fallback local). A resposta escrita aparece assim que chega, e é possível cancelar a consulta. O tempo real depende do provedor. Ative também a IA no aparelho para continuar quando as cotas acabarem. Não é preciso comprar créditos.
+Em **Configurações**, abra **Inteligência artificial** e escolha **Conectar IA externa** e depois **Entrar no Puter**. O JARVIS tenta reutilizar a sessão válida do Puter neste navegador. Use **Desconectar IA externa** para desativar a reconexão. A senha não é armazenada pelo JARVIS. Se a sessão expirar, entre novamente. Apenas modelos marcados com `:free` entram na seleção. O catálogo de modelos é reutilizado por cinco minutos e o último modelo gratuito que respondeu é priorizado. O JARVIS tenta no máximo dois modelos por consulta, com 25 segundos para iniciar a resposta, 15 segundos de inatividade durante o streaming e até 65 segundos por tentativa. A opção de fallback interno do Puter é desativada. A resposta de conversa aparece aos poucos sem esperar a voz; é possível cancelar a consulta. Se o serviço interromper uma resposta parcial, ela é preservada, sem repetir a consulta em outro modelo. O tempo real depende do provedor. Ative também a IA no aparelho para continuar quando as cotas acabarem. Não é preciso comprar créditos.
 
 O texto das perguntas, nome, notas e contexto recente podem ser compartilhados com o Puter e os provedores escolhidos. Para evitar o envio, fique no modo local.
 
@@ -45,3 +45,7 @@ Se a Groq atingir o limite, o servidor tenta o OpenRouter e respeita o tempo de 
 ## Verificação
 
 Execute `node tests/check.mjs` com Node 22 ou superior para validar os fluxos com serviços simulados.
+
+## Planilhas Excel
+
+Diga “crie uma planilha de notas”, “crie uma planilha de gastos” ou abra **Configurações → Estúdios → Criar planilhas Excel**. Há modelos locais de notas, orçamento, estoque, tarefas e planilha em branco, exportados como .xlsx sem precisar de IA. Cole dados separados por tabulação, ou peça uma estrutura personalizada usando a IA externa e revise antes de baixar. Nenhum dado é inventado pelos modelos locais. As fórmulas reconhecidas são limitadas a operações e funções comuns (em inglês no arquivo interno); fórmulas com links ou funções externas são exportadas como texto.

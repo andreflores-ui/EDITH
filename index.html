@@ -231,6 +231,7 @@ body:has(dialog[open]) .coreRing{animation-play-state:paused}
 <label>Como devo chamar você?<input id="callName" maxlength="32" placeholder="Senhor" autocomplete="off"></label>
 <details name="settings"><summary>Estúdios</summary>
 <button id="launchFilm">Criar vídeos</button>
+<button id="launchSheet">Criar planilhas Excel</button>
 </details>
 <details name="settings"><summary>Voz</summary>
 <label>Tom da voz
@@ -243,8 +244,9 @@ body:has(dialog[open]) .coreRing{animation-play-state:paused}
 <button id="toggle"></button></details>
 <details name="settings"><summary>Inteligência artificial</summary>
 <p id="aiState" role="status">Comandos locais disponíveis</p>
+<label>Modelo local<select id="localModel" style="width:100%;padding:10px;background:#06172d;color:white;border:1px solid #265680;border-radius:9px"><option value="3B">Llama 3.2 3B · melhor qualidade</option><option value="1B">Llama 3.2 1B · mais leve</option></select></label>
 <button id="install">Ativar IA no aparelho</button>
-<p>Download inicial de cerca de 512 MB mais os componentes de execução. Use Wi-Fi. Pode ficar lento em tablets com pouca memória.</p>
+<p>O modelo 3B exige mais memória e pode baixar cerca de 2 GB; o 1B, cerca de 1 GB. Use Wi-Fi. A IA local não tem acesso à internet e pode errar. O Qwen antigo foi desativado.</p>
 
 <p>Somente modelos gratuitos. Ao conectar, as perguntas, o nome, até 12 memórias e 6 trocas recentes poderão ser enviados ao Puter e aos modelos selecionados. Use uma conta autorizada. Não informe chaves nem dados de pagamento.</p>
 <button id="online">Conectar IA externa</button>
@@ -332,6 +334,22 @@ body:has(dialog[open]) .coreRing{animation-play-state:paused}
 <video hidden id="movie" controls playsinline></video>
 </div></div></dialog>
 
+<style>
+#sheet{margin:auto;width:min(94vw,760px);height:auto;max-height:92dvh;max-width:none;border:1px solid #287aa0;border-radius:18px;padding:20px}
+#sheet textarea,#sheet select{width:100%;padding:12px;background:#041527;color:#e4f2ff;border:1px solid #266286;border-radius:9px;margin:6px 0;font:14px system-ui}
+#sheet #sheetData{font:13px/1.6 monospace;white-space:pre;overflow:auto;resize:vertical}
+#sheet #exitSheet{float:right;width:42px;margin:0;font-size:22px}
+#sheet #downloadSheet{background:#61eafb;color:#032739;font-weight:bold;justify-content:center}
+</style>
+<dialog id="sheet" aria-labelledby="sheetTitle">
+<button id="exitSheet" aria-label="Fechar planilha">×</button><h2 id="sheetTitle">Planilhas Excel</h2>
+<label>Modelo<select id="sheetTemplate"><option value="generic">Em branco</option><option value="budget">Orçamento e gastos</option><option value="grades">Notas e médias</option><option value="stock">Controle de estoque</option><option value="tasks">Agenda de tarefas</option></select></label>
+<label>O que você quer criar?<textarea id="sheetPrompt" rows="2" maxlength="2000" placeholder="Ex.: controle de despesas de janeiro com categorias"></textarea></label>
+<button id="generateSheet">Montar planilha com IA externa</button>
+<label>Dados editáveis (cole células copiadas do Excel)<textarea id="sheetData" rows="10" spellcheck="false"></textarea></label>
+<p>Separe colunas com tabulações. Revise os dados e fórmulas antes de baixar. Os modelos prontos funcionam sem IA.</p>
+<button id="downloadSheet">Baixar Excel (.xlsx)</button><p id="sheetStatus" role="status"></p>
+</dialog>
 <script type="importmap">{"imports":{"onnxruntime-web":"https://esm.sh/onnxruntime-web@1.18.0?bundle"}}</script>
 <script type="module">
 const byId=id=>document.getElementById(id);
@@ -749,6 +767,8 @@ function storageWarning(){
  $('storageInfo').textContent='Armazenamento bloqueado ou cheio. As alterações podem se perder ao fechar.';
 }
 Object.assign(profile,vault.profile);
+if(!['1B','3B'].includes(profile.localModel)){profile.localModel='3B';profile.local=false}
+$('localModel').value=profile.localModel;
 profile.place??={name:'Castro',label:'Castro, Paraná, BR',lat:-24.79,lon:-50.01};
 voiced=!profile.muted;
 function refresh(){
@@ -938,15 +958,15 @@ async function brief(){
   playClip(item.buffer,id,0,true);
  }catch{if(id===version)backup(item.text,id)}
 }
-let worker, pending, access='', aborter;
+let worker, pending, access='', aborter, externalAbort;
 function cancelAI(){
- aborter?.abort();aborter=null;
+ aborter?.abort();aborter=null;externalAbort?.abort();externalAbort=null;
  if(pending){pending();syncAI()}
 }
 function local(messages){
  return new Promise((resolve,reject)=>{
   worker??=new Worker('./local.js',{type:'module'});
-  const timer=setTimeout(()=>finish(null),240000);
+  const timer=setTimeout(()=>finish(null),600000);
   let done=false;
   function finish(data){
    if(done)return;done=true;
@@ -960,9 +980,12 @@ function local(messages){
    if(data.progress!=null){$('aiState').textContent='Baixando IA • '+data.progress+'%';return}
    finish(data.error?null:data);
   };
-  worker.postMessage({messages});
+  worker.postMessage({messages,variant:profile.localModel});
  });
 }
+$('localModel').onchange=()=>{
+ stop();worker?.terminate();worker=null;profile.local=false;profile.localModel=$('localModel').value;save();syncAI();
+};
 $('install').onclick=async()=>{
  stop();
  if(profile.local){
@@ -972,13 +995,13 @@ $('install').onclick=async()=>{
  $('aiState').textContent='Preparando IA local…';$('install').disabled=true;
  try{
   await local(null);
-  profile.local=true;save();syncAI();
+  if(id===version){profile.local=true;save();syncAI();}
  }catch{if(id===version)$('aiState').textContent='Não foi possível baixar a IA. Confira a conexão e a memória do aparelho.'}
  finally{$('install').disabled=false}
 };
 function syncAI(){
  $('install').textContent=profile.local?'Desativar IA do aparelho':'Ativar IA no aparelho';
- $('aiState').textContent=profile.local?'IA local habilitada • Qwen':'Comandos locais disponíveis';
+ $('aiState').textContent=profile.local?'IA local habilitada • Llama '+profile.localModel:'Comandos locais disponíveis';
 }
 syncAI();
 async function remote(body,secret){
@@ -1020,7 +1043,7 @@ function modelCatalog(client,ms=5000){
 }
 function prioritizedModels(list,images){
  const preferred=lastSuccessful[images?'vision':'text'];
- const quick=model=>Number(/(?:^|[-/])(?:flash|mini|small|lite|3b|4b|7b|8b)(?:[-:/]|$)/i.test(model));
+ const quick=model=>Number(/(?:^|[-/])(?:flash|mini|small|lite|3b|4b|7b|8b)(?:[-:/]|$)/i.test(model))-Number(/reason|thinking|deepseek-r1/i.test(model));
  return freeModels(list,images).sort((a,b)=>Number(b===preferred)-Number(a===preferred)||quick(b)-quick(a));
 }
 function supportsImages(m){
@@ -1033,7 +1056,7 @@ function freeModels(list,images=false){
   &&(!m.modalities?.input||m.modalities.input.includes('text'))
   &&(!m.modalities?.output||m.modalities.output.includes('text'))
   &&!Object.entries(m.costs||{}).some(([key,value])=>key!=='tokens'&&Number(value)>0))
-  .map(m=>m.id))].sort((a,b)=>Number(/instruct|chat|gemma|qwen/i.test(b))-Number(/instruct|chat|gemma|qwen/i.test(a)));
+  .map(m=>typeof m.puterId==='string'&&m.puterId.endsWith(':free')?m.puterId:m.id))].sort((a,b)=>Number(/instruct|chat|gemma|qwen/i.test(b))-Number(/instruct|chat|gemma|qwen/i.test(a)));
 }
 function sdk(){
  if(window.puter)return Promise.resolve(window.puter);
@@ -1102,44 +1125,75 @@ $('online').onclick=async()=>{
  }catch{cloudState(false,'Não foi possível conectar. Confira a internet e se o navegador permite abrir a janela de login.')}
  finally{btn.disabled=false}
 };
-async function external(context,id,images=false){
+// Only one active provider request; partial responses are never retried on another model.
+function aiFailure(e){
+ const code=String(e?.error?.code||e?.code||e?.status||e?.message||e||'');
+ if(/moderation|policy|safety|filter/i.test(code))return 'refused';
+ if(/insufficient_funds|verification_required|subscription_required|payment|billing|credit/i.test(code))return 'O serviço pede créditos ou verificação. Nenhum modelo pago será usado.';
+ if(/auth|unauthorized|401|403|forbidden/i.test(code))return 'Sessão do Puter inválida ou sem permissão. Reconecte nas configurações.';
+ if(/429|quota|limit|capacity|overload|busy/i.test(code))return 'A cota gratuita está cheia ou o serviço está ocupado.';
+ if(/timeout|AbortError/i.test(code))return 'O provedor não respondeu dentro do prazo.';
+ return 'O provedor gratuito está indisponível ou retornou uma resposta inválida.';
+}
+async function external(context,id,images=false,onChunk=null,maxTokens=1200){
  const client=window.puter;
  if(!client?.auth.isSignedIn()){
-  cloudState(false,'Entre novamente no Puter para conectar.');return;
+  cloudState(false,'Entre novamente no Puter para conectar.');return {error:'Reconecte a sessão do Puter.'};
  }
- const last=context.at(-1)?.content;
- const detailed=images||typeof last!=='string'||last.length>350||/história|roteiro|detalhad|redação|publicação|planilha|explique passo a passo/i.test(last);
- const until=Date.now()+(detailed?27000:18000);
  let models;
- try{models=prioritizedModels(await modelCatalog(client,5000),images)}catch{return}
- let tries=0;
- for(const model of models){
-  if(id!==version||!cloud||tries>=3)return;
-  const remaining=until-Date.now();
-  if(remaining<900)return;
-  if(paused.get(model)>Date.now())continue;
-  tries++;
-  $('mode').textContent=tries===1?'CONSULTANDO IA':'TROCANDO IA';
+ try{models=prioritizedModels(await modelCatalog(client,10000),images)}catch{return {error:'Não foi possível carregar o catálogo de modelos gratuitos.'}}
+ const choices=models.filter(m=>!(paused.get(m)>Date.now())).slice(0,2);
+ if(!choices.length)return {error:'Nenhum modelo gratuito disponível agora. Aguarde um minuto e tente novamente.'};
+ let error='';
+ for(let attempt=0;attempt<choices.length;attempt++){
+  const model=choices[attempt];
+  if(id!==version||!cloud)return;
+  const ctrl=externalAbort=new AbortController();
+  let timer,answer='',cancelled=false;
+  const resetTimer=(ms)=>{clearTimeout(timer);timer=setTimeout(()=>ctrl.abort('timeout'),ms)};
+  const abortPromise=new Promise((_,reject)=>ctrl.signal.addEventListener('abort',()=>{cancelled=true;reject(Error('timeout'))},{once:true}));
+  $('mode').textContent=attempt?'SEGUNDA TENTATIVA':'CONSULTANDO IA';
+  $('onlineInfo').textContent='Consultando '+model+'…';
   try{
-   const response=await deadline(client.ai.chat(context,{model,max_tokens:400}),Math.min(remaining,detailed?11500:8000));
+   resetTimer(25000);
+   const request=async()=>{
+    const response=await client.ai.chat(context,{model,max_tokens:maxTokens,stream:!!onChunk,signal:ctrl.signal,fallback:false,...(model.split(':').length>2?{provider:model.split(':')[0]}:{})});
+    if(response?.message?.refusal||response?.finish_reason==='content_filter')return {refused:true};
+    if(response?.[Symbol.asyncIterator]){
+     for await(const part of response){
+      if(cancelled||id!==version||!cloud)throw Error('cancelled');
+      if(part.type==='error')throw Error(part.message||'provider error');
+      if(part.type==='text'&&typeof part.text==='string'){
+       answer+=part.text;resetTimer(15000);
+       if(onChunk)onChunk(answer);
+       if(answer.length>=18000){ctrl.abort();break}
+      }
+     }
+    }else{
+     const value=response?.message?.content;
+     answer=Array.isArray(value)?value.map(x=>x.text||'').join(' '):typeof value==='string'?value:'';
+    }
+    if(!answer.trim())throw Error('empty response');
+    return {provider:model,answer:answer.trim().slice(0,18000)};
+   };
+   // A fixed upper bound avoids keeping the UI waiting on a stalled stream.
+   const result=await deadline(Promise.race([request(),abortPromise]),65000);
    if(id!==version||!cloud)return;
-   if(response?.message?.refusal||response?.finish_reason==='content_filter')return {refused:true};
-   const value=response?.message?.content;
-   const answer=Array.isArray(value)?value.map(x=>x.text||'').join(' '):value;
-   if(typeof answer==='string'&&answer.trim()){
-    lastSuccessful[images?'vision':'text']=model;
-    return {provider:model,answer:answer.trim().slice(0,2400)};
-   }
+   if(result.refused)return result;
+   lastSuccessful[images?'vision':'text']=model;
+   $('onlineInfo').textContent='Respondendo por '+model;
+   return result;
   }catch(e){
    if(id!==version||!cloud)return;
-   const code=String(e?.error?.code||e?.code||e?.status||'');
-   if(/moderation|policy|safety|filter|forbidden/i.test(code))return {refused:true};
-   if(/insufficient_funds|verification_required|subscription_required|auth|unauthorized/i.test(code))return;
-   if(images&&/invalid_request|unsupported|400|422/i.test(code))continue;
-   if(code&&!/429|5\d\d|quota|limit|unavailable|timeout|overload|capacity|network|not_found|busy/i.test(code))return;
-  }
-  paused.set(model,Date.now()+30000);
+   error=aiFailure(e);
+   if(error==='refused')return {refused:true};
+   if(answer.trim())return {provider:model,answer:answer.trim()+'\n\n[Resposta interrompida pelo provedor. Peça para continuar.]'};
+   paused.set(model,Date.now()+60000);
+   if(/créditos|Sessão/.test(error))break;
+  }finally{cancelled=true;clearTimeout(timer);ctrl.abort();if(externalAbort===ctrl)externalAbort=null}
  }
+ $('onlineInfo').textContent=error;
+ return {error};
 }
 $('server').hidden=location.hostname.endsWith('.github.io');
 
@@ -1217,7 +1271,7 @@ async function askImages(q,images){
   {role:'user',content:[{type:'text',text:prompt},...images.map(url=>({type:'image_url',image_url:{url}}))]}];
  const result=await external(input,id,true);
  if(id!==version)return;
- if(!result?.answer)return show('IMAGENS',result?.refused?'Não consegui atender a esse pedido.':'Nenhum modelo gratuito com visão respondeu. Tente uma imagem menor ou cole o texto da questão.',false);
+ if(!result?.answer)return show('IMAGENS',result?.refused?'Não consegui atender a esse pedido.':(result?.error||'Nenhum modelo gratuito com visão respondeu.')+' Tente uma imagem menor ou cole o texto da questão.',false);
  $('aiState').textContent='Última resposta • '+result.provider;
  show('IMAGEM',result.answer,true,shortReply(result.answer),true);
 }
@@ -1246,7 +1300,12 @@ async function ask(q){
  $('mode').textContent='PENSANDO';$('card').hidden=true;
  let result;
  if(cloud){
-  result=await external(context,id);
+  let lastPaint=0;
+  result=await external(context,id,false,partial=>{
+   if(id!==version||Date.now()-lastPaint<70)return;lastPaint=Date.now();
+   $('topic').textContent='JARVIS · RESPONDENDO';
+   $('answer').textContent=partial;if($('card').hidden)reveal(id);
+  });
   if(id!==version)return;
   if(result?.refused)return show('JARVIS','Não consegui atender a esse pedido. Tente reformular.',false);
  }else if(access){
@@ -1255,11 +1314,12 @@ async function ask(q){
   if(result?.refused)return show('JARVIS','Não consegui atender a esse pedido. Tente reformular.',false);
  }
  if(!result?.answer&&profile.local){
+  const failure=result?.error;
   $('mode').textContent='IA LOCAL';
-  try{result={...await local(context),provider:'Qwen local'}}catch{}
+  try{result={...await local(context),provider:'Llama '+profile.localModel+' local'}}catch{result={error:(failure?failure+' ':'')+'A IA local também não respondeu.'}}
   if(id!==version)return;
  }
- if(!result?.answer)return show('JARVIS',profile.local?'A IA está indisponível. Tente novamente mais tarde.':'Sem resposta gratuita agora. Em Configurações, toque em “Ativar IA no aparelho” para usar o modo local.',false);
+ if(!result?.answer)return show('JARVIS',result?.error||'A IA está indisponível. Tente novamente mais tarde ou verifique as configurações.',false);
  profile.turns.push({q,a:result.answer});profile.turns=profile.turns.slice(-40);save();
  $('aiState').textContent='Última resposta • '+result.provider;
  show('JARVIS  ·  '+result.provider,result.answer,true,shortReply(result.answer),true);
@@ -1524,6 +1584,61 @@ film.onclose=()=>{abortFilm();clearMovie();if(active){cancelAnimationFrame(frame
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&renderTask){abortFilm();info.textContent='Gravação interrompida ao sair da tela. Toque em Criar vídeo para recomeçar.'}});
 
 $('launchFilm').onclick=()=>openFilm();
+const sheet=$('sheet');
+function sheetKind(q){
+ q=q.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+ return /nota|aluno|media|boletim/.test(q)?'grades':/estoque|inventario|produto/.test(q)?'stock':/gasto|receita|despesa|orcamento|financ|custo/.test(q)?'budget':/agenda|tarefa|cronograma/.test(q)?'tasks':'generic';
+}
+function sheetRows(kind){
+ const fields={generic:['Item','Descrição','Valor'],grades:['Aluno','Nota 1','Nota 2','Nota 3','Média'],stock:['Produto','Inicial','Entradas','Saídas','Saldo'],budget:['Data','Descrição','Categoria','Receita (R$)','Despesa (R$)','Saldo (R$)'],tasks:['Tarefa','Responsável','Prazo','Status']};
+ const rows=[fields[kind]||fields.generic];
+ for(let i=2;i<=11;i++){
+  const row=Array(rows[0].length).fill('');
+  if(kind==='grades')row[4]='=IF(COUNT(B'+i+':D'+i+')=0,"",AVERAGE(B'+i+':D'+i+'))';
+  if(kind==='stock')row[4]='=B'+i+'+C'+i+'-D'+i;
+  if(kind==='budget')row[5]='=SUM(D$2:D'+i+')-SUM(E$2:E'+i+')';
+  rows.push(row);
+ }
+ if(kind==='budget')rows.push(['','TOTAL','','=SUM(D2:D11)','=SUM(E2:E11)','=D12-E12']);
+ return rows;
+}
+function applySheet(kind){$('sheetData').value=sheetRows(kind).map(row=>row.join('\t')).join('\n');$('sheetStatus').textContent='Modelo editável pronto para baixar.'}
+function openSheet(prompt=''){
+ stop();panel.close();$('card').hidden=true;$('sheetPrompt').value=prompt;
+ $('sheetTemplate').value=sheetKind(prompt);applySheet($('sheetTemplate').value);
+ if(!sheet.open)sheet.showModal();
+}
+$('launchSheet').onclick=()=>openSheet();
+$('exitSheet').onclick=()=>sheet.close();
+sheet.onclose=()=>{stop();$('generateSheet').disabled=false};
+$('sheetTemplate').onchange=()=>applySheet($('sheetTemplate').value);
+$('generateSheet').onclick=async()=>{
+ const prompt=$('sheetPrompt').value.trim();
+ if(!prompt)return $('sheetStatus').textContent='Descreva a planilha que deseja montar.';
+ if(!cloud&&!access)return $('sheetStatus').textContent='Conecte a IA externa nas configurações. Você ainda pode usar e editar o modelo pronto.';
+ stop();const id=version;$('generateSheet').disabled=true;$('sheetStatus').textContent='Organizando as colunas e os dados…';
+ const input=[{role:'system',content:'Gere somente uma matriz JSON de até 50 linhas e 15 colunas, primeira linha cabeçalhos, elementos apenas textos, números ou vazios. Use dados fornecidos pelo usuário, não invente dados reais. Se faltarem dados deixe células vazias. Fórmulas Excel em inglês, apenas SUM, AVERAGE, COUNT, MIN, MAX, IF e operações aritméticas. Não use links ou referências externas. Responda só JSON válido.'},{role:'user',content:prompt}];
+ try{
+  const result=cloud?await external(input,id,false,null,2500):await remote({messages:input},access);
+  if(id!==version)return;
+  if(!result?.answer)throw Error(result?.error||'A IA não respondeu.');
+  const {parseSheetResponse}=await import('./spreadsheet.mjs');
+  const rows=parseSheetResponse(result.answer);
+  if(id!==version)return;
+  $('sheetData').value=rows.map(row=>row.join('\t')).join('\n');
+  $('sheetStatus').textContent='Planilha montada. Revise e baixe o arquivo Excel.';
+ }catch(e){if(id===version)$('sheetStatus').textContent=(e.message||'Não foi possível montar a planilha.')+' O modelo anterior foi mantido.'}
+ finally{if(id===version)$('generateSheet').disabled=false}
+};
+$('downloadSheet').onclick=async()=>{
+ try{
+  const {makeXlsx,parseTsv}=await import('./spreadsheet.mjs');
+  const bytes=makeXlsx(parseTsv($('sheetData').value));
+  const url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  const link=document.createElement('a');link.href=url;link.download='JARVIS-planilha.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
+  $('sheetStatus').textContent='Arquivo Excel preparado para download.';
+ }catch(e){$('sheetStatus').textContent=e.message||'Não consegui exportar o arquivo.'}
+};
 $('callName').value=profile.name;
 $('callName').oninput=e=>{profile.name=e.target.value.trim().slice(0,32);save()};
 function run(raw){
@@ -1534,6 +1649,7 @@ function run(raw){
   $('card').hidden=true;panel.showModal();return;
  }
  if(/^(?:vamos )?(?:fabricar|criar|montar) (?:uma |as )?armaduras?$/.test(q))return show('JARVIS','O fabricador foi removido da interface.',false);
+ if(q==='planilha'||/^(?:crie|criar|faz|faca|fazer|gera|gere|gerar|monte|monta|produza|preciso de|quero)\s+(?:uma? |a |um arquivo (?:de )?)?(?:planilha|excel)\b/.test(q))return openSheet(raw);
  if(/^vamos criar videos?$/.test(q))return openFilm();
  if(/^(?:(?:cria|crie|criar|faz|faca|fazer|gera|gere|gerar|monte|monta|produza)\s+(?:um |o )?)?video\b/.test(q)||/^transform[ae].*em (um )?video/.test(q)){
   const explicit=raw.match(/v[ií]deo\s*[:—-]\s*(.+)/is);
