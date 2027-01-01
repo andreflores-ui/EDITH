@@ -72,9 +72,9 @@ await send(process.env.EDITH_ACCESS);assert.equal(calls.length,3);
 global.fetch=async()=>new Response('',{status:503});
 assert.equal((await send(process.env.EDITH_ACCESS)).code,503);
 console.log('OK: greeting, weather, persistent memory, access, quota failover, cooldown and outage');
-const b=app(),sent=[];
+const b=app(),sent=[];let catalogCalls=0;
 b.env.window.puter={auth:{isSignedIn:()=>true},ai:{
- listModels:async()=>[{id:'paid'},{id:'bad:free',costs:{input_tokens:5}},{id:'one:free'},{id:'two:free'}],
+ listModels:async()=>{catalogCalls++;return [{id:'paid'},{id:'bad:free',costs:{input_tokens:5}},{id:'one:free'},{id:'two:free'}]},
  chat:async(messages,{model})=>{
   sent.push({messages,model});
   if(model==='one:free')throw {status:429};
@@ -87,9 +87,27 @@ assert.deepEqual(sent.map(x=>x.model),['one:free','two:free']);
 assert.deepEqual(sent[0].messages,sent[1].messages);
 await b.run("ask('novamente')");
 assert.equal(sent.length,3);
+assert.equal(catalogCalls,1);
+assert.equal(b.nodes.card.hidden,false);
+assert.equal(b.run("lastSuccessful.text"),'two:free');
+assert.equal(sent.at(-1).model,'two:free');
 await b.nodes.online.onclick();await b.run("ask('privado')");
 assert.equal(sent.length,3);
 console.log('OK: free-only models, fallback, memory, disconnect');
+// A delayed provider can be cancelled immediately; late results never update memory.
+const slow=app(),waiters=[];
+slow.env.window.puter={auth:{isSignedIn:()=>true},ai:{listModels:async()=>[{id:'fast:free'}],chat:async()=>new Promise(resolve=>waiters.push(resolve))}};
+slow.run('cloud=true;profile.turns=[]');
+const waiting=slow.run("ask('demorada')");
+while(!waiters.length)await new Promise(resolve=>setTimeout(resolve,0));
+assert.equal(slow.nodes.stopTalk.hidden,false);
+assert.equal(slow.nodes.stopTalk.textContent,'Cancelar consulta');
+slow.nodes.stopTalk.click();
+assert.match(slow.nodes.answer.textContent,/cancelada/);
+waiters[0]({message:{content:'Resposta tardia'}});
+await waiting;
+assert.equal(slow.run('profile.turns.length'),0);
+console.log('OK: cached catalog, preferred successful model, immediate response and cancellation');
 
 await b.nodes.online.onclick();
 const restored=app(b.env.window.puter);

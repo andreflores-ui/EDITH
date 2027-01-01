@@ -456,7 +456,7 @@ function boot(vault){
 'use strict';
 const $=id=>document.getElementById(id), panel=$('panel');
 const synth=window.speechSynthesis, Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
-let active=false, speaking=false, listening=null, voiced=true, frame, version=0;
+let active=false, speaking=false, listening=null, thinking=false, voiced=true, frame, version=0;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 let lastPaint=null,orbTime=0,orbEnergy=0,voiceImpulse=0,micActive=false,voiceMeter,meterSamples,drawnEnergy=-1;
 function orbTarget(dt){
@@ -499,8 +499,8 @@ function mode(){
  $('mode').textContent=listening?'OUVINDO':speaking?'FALANDO':'EM ESPERA';
  $('listen').setAttribute('aria-pressed',!!listening);
  $('listen').hidden=!!listening;
- $('stopTalk').hidden=!listening&&!speaking;
- $('stopTalk').textContent=listening?'Parar de falar':'Parar JARVIS';
+ $('stopTalk').hidden=!listening&&!speaking&&!thinking;
+ $('stopTalk').textContent=listening?'Parar de falar':thinking?'Cancelar consulta':'Parar JARVIS';
  $('stopTalk').disabled=false;
  scheduleOrb();
 }
@@ -728,7 +728,7 @@ async function speak(message,id){
 function stop(){
  cancelAI();
  release();
- version++; speaking=false;micActive=false;voiceImpulse=0;
+ version++; speaking=false;thinking=false;micActive=false;voiceImpulse=0;
  if(listening){const r=listening;listening=null;r.abort()}
  synth?.cancel();mode();
 }
@@ -736,9 +736,10 @@ function start(){
  if(active)return;
  active=true;document.body.classList.add('live');$('hud').hidden=false;mode();updateOperations();updateOpsWeather();paint(performance.now());
 }
-function show(title,message,talk=true,voiceText=message){
+function show(title,message,talk=true,voiceText=message,immediate=false){
  start();stop();
  $('topic').textContent=title;$('answer').textContent=message;$('card').hidden=true;
+ if(immediate)reveal(version);
  if(talk&&voiced){const id=version;$('mode').textContent='PREPARANDO VOZ';setTimeout(()=>{if(id===version&&!speaking)reveal(id)},1400);speak(voiceText,id)}
  else reveal(version);
 }
@@ -1002,8 +1003,26 @@ $('connect').onclick=async()=>{
   $('connection').textContent='Conectado • '+info.providers.join(' → ');rememberCloud(false);cloudState(false,'IA externa do Puter desconectada.');access=secret;$('connect').textContent='Desconectar';
  }catch{$('connection').textContent='Confira a senha e se o servidor está configurado.'}
 };
-const paused=new Map();
+const paused=new Map(),lastSuccessful={text:null,vision:null};
 let cloud=false, sdkPromise, externalChecked=false;
+let catalogClient=null,catalogModels=[],catalogUntil=0,catalogPending=null;
+function modelCatalog(client,ms=5000){
+ if(catalogClient===client&&catalogUntil>Date.now())return Promise.resolve(catalogModels);
+ if(catalogClient===client&&catalogPending)return catalogPending;
+ if(catalogClient!==client){catalogClient=client;catalogModels=[];catalogUntil=0;catalogPending=null}
+ const promise=deadline(Promise.resolve().then(()=>client.ai.listModels()),ms).then(list=>{
+  if(!Array.isArray(list))throw Error('Catálogo inválido');
+  if(catalogClient===client){catalogModels=list;catalogUntil=Date.now()+(list.length?300000:15000)}
+  return list;
+ }).finally(()=>{if(catalogPending===promise)catalogPending=null});
+ catalogPending=promise;
+ return promise;
+}
+function prioritizedModels(list,images){
+ const preferred=lastSuccessful[images?'vision':'text'];
+ const quick=model=>Number(/(?:^|[-/])(?:flash|mini|small|lite|3b|4b|7b|8b)(?:[-:/]|$)/i.test(model));
+ return freeModels(list,images).sort((a,b)=>Number(b===preferred)-Number(a===preferred)||quick(b)-quick(a));
+}
 function supportsImages(m){
  const inputs=m.modalities?.input??m.architecture?.input_modalities??m.input_modalities;
  if(inputs)return inputs.includes('image');
@@ -1041,6 +1060,7 @@ async function reconnect(){
   if(access||localStorage.getItem(reconnectKey)!=='yes')return;
   if(client.auth.isSignedIn()){
    cloudState(true,'Puter reconectado neste navegador.');
+   modelCatalog(client).catch(()=>{});
   }else{
    cloudState(false,'Sessão encerrada. Entre no Puter para voltar a usar a IA externa.');
    btn.dataset.login='yes';btn.textContent='Entrar no Puter';
@@ -1070,7 +1090,7 @@ $('online').onclick=async()=>{
    await client.auth.signIn();
    if(!client.auth.isSignedIn())throw Error();
   }
-  const available=freeModels(await deadline(client.ai.listModels(),14000));
+  const available=freeModels(await modelCatalog(client,10000));
   if(!available.length)return cloudState(false,'Nenhum modelo gratuito disponível agora. Use a IA do aparelho.');
   if(!client.auth.isSignedIn()){
    btn.dataset.login='yes';btn.textContent='Entrar no Puter';
@@ -1087,29 +1107,38 @@ async function external(context,id,images=false){
  if(!client?.auth.isSignedIn()){
   cloudState(false,'Entre novamente no Puter para conectar.');return;
  }
+ const last=context.at(-1)?.content;
+ const detailed=images||typeof last!=='string'||last.length>350||/história|roteiro|detalhad|redação|publicação|planilha|explique passo a passo/i.test(last);
+ const until=Date.now()+(detailed?27000:18000);
  let models;
- try{models=freeModels(await deadline(client.ai.listModels(),10000),images)}catch{return}
+ try{models=prioritizedModels(await modelCatalog(client,5000),images)}catch{return}
  let tries=0;
  for(const model of models){
   if(id!==version||!cloud||tries>=3)return;
+  const remaining=until-Date.now();
+  if(remaining<900)return;
   if(paused.get(model)>Date.now())continue;
   tries++;
   $('mode').textContent=tries===1?'CONSULTANDO IA':'TROCANDO IA';
   try{
-   const response=await deadline(client.ai.chat(context,{model,max_tokens:400}),22000);
+   const response=await deadline(client.ai.chat(context,{model,max_tokens:400}),Math.min(remaining,detailed?11500:8000));
    if(id!==version||!cloud)return;
    if(response?.message?.refusal||response?.finish_reason==='content_filter')return {refused:true};
    const value=response?.message?.content;
    const answer=Array.isArray(value)?value.map(x=>x.text||'').join(' '):value;
-   if(typeof answer==='string'&&answer.trim())return {provider:model,answer:answer.trim().slice(0,2400)};
+   if(typeof answer==='string'&&answer.trim()){
+    lastSuccessful[images?'vision':'text']=model;
+    return {provider:model,answer:answer.trim().slice(0,2400)};
+   }
   }catch(e){
+   if(id!==version||!cloud)return;
    const code=String(e?.error?.code||e?.code||e?.status||'');
    if(/moderation|policy|safety|filter|forbidden/i.test(code))return {refused:true};
    if(/insufficient_funds|verification_required|subscription_required|auth|unauthorized/i.test(code))return;
    if(images&&/invalid_request|unsupported|400|422/i.test(code))continue;
    if(code&&!/429|5\d\d|quota|limit|unavailable|timeout|overload|capacity|network|not_found|busy/i.test(code))return;
   }
-  paused.set(model,Date.now()+60000);
+  paused.set(model,Date.now()+30000);
  }
 }
 $('server').hidden=location.hostname.endsWith('.github.io');
@@ -1179,7 +1208,7 @@ $('typing').onclose=dropImages;
 async function askImages(q,images){
  stop();start();$('card').hidden=true;
  const id=version;
- $('mode').textContent='LENDO IMAGEM';
+ thinking=true;mode();$('mode').textContent='LENDO IMAGEM';
  if(!cloud&&$('online').disabled)await restoring;
  if(id!==version)return;
  if(!cloud)return show('IMAGENS','Diga “configurações” e conecte a IA externa do Puter para analisar imagens.',false);
@@ -1190,7 +1219,7 @@ async function askImages(q,images){
  if(id!==version)return;
  if(!result?.answer)return show('IMAGENS',result?.refused?'Não consegui atender a esse pedido.':'Nenhum modelo gratuito com visão respondeu. Tente uma imagem menor ou cole o texto da questão.',false);
  $('aiState').textContent='Última resposta • '+result.provider;
- show('IMAGEM',result.answer,true,shortReply(result.answer));
+ show('IMAGEM',result.answer,true,shortReply(result.answer),true);
 }
 
 function sheetGuidance(q){
@@ -1211,6 +1240,7 @@ function messages(q){
 }
 async function ask(q){
  const id=version,context=messages(q);
+ thinking=true;mode();
  if(!cloud&&!access&&$('online').disabled){$('mode').textContent='CONECTANDO';await restoring;if(id!==version)return}
  if(!cloud&&!access&&!profile.local)return show('CONVERSA','Diga “configurações”, abra Inteligência artificial e toque em “Conectar IA externa” ou “Ativar IA no aparelho”. Já posso guardar memórias, ler a agenda e dar o resumo do dia.',false);
  $('mode').textContent='PENSANDO';$('card').hidden=true;
@@ -1232,7 +1262,7 @@ async function ask(q){
  if(!result?.answer)return show('JARVIS',profile.local?'A IA está indisponível. Tente novamente mais tarde.':'Sem resposta gratuita agora. Em Configurações, toque em “Ativar IA no aparelho” para usar o modo local.',false);
  profile.turns.push({q,a:result.answer});profile.turns=profile.turns.slice(-40);save();
  $('aiState').textContent='Última resposta • '+result.provider;
- show('JARVIS  ·  '+result.provider,result.answer,true,shortReply(result.answer));
+ show('JARVIS  ·  '+result.provider,result.answer,true,shortReply(result.answer),true);
 }
 $('forget').onclick=()=>{
  if(!confirm('Apagar memórias, nome e conversas salvas neste navegador?'))return;
@@ -1538,7 +1568,7 @@ function finishListening(){
  if(listening!==r)return;
  setTimeout(()=>{if(listening===r){stop();show('MICROFONE','Não consegui concluir. Tente novamente.',false)}},4000);
 }
-$('stopTalk').onclick=()=>{if(listening)finishListening();else if(speaking)stop()};
+$('stopTalk').onclick=()=>{if(listening)finishListening();else if(thinking){stop();$('topic').textContent='JARVIS';$('answer').textContent='Consulta cancelada.';reveal(version)}else if(speaking)stop()};
 function listen(){
  if(listening)return finishListening();
  start();stop();

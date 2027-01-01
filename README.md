@@ -24,7 +24,7 @@ As respostas de IA usam o nome, até 12 notas recentes abreviadas e as últimas 
 
 ## IA externa no GitHub Pages
 
-Em **Configurações**, abra **Inteligência artificial** e escolha **Conectar IA externa** e depois **Entrar no Puter**. O JARVIS tenta reutilizar a sessão válida do Puter neste navegador. Use **Desconectar IA externa** para desativar a reconexão. A senha não é armazenada pelo JARVIS. Se a sessão expirar, entre novamente. Apenas modelos marcados com `:free` entram na seleção. O JARVIS tenta até três por pergunta quando há falhas temporárias. Ative também a IA no aparelho para continuar quando as cotas acabarem. Não é preciso comprar créditos.
+Em **Configurações**, abra **Inteligência artificial** e escolha **Conectar IA externa** e depois **Entrar no Puter**. O JARVIS tenta reutilizar a sessão válida do Puter neste navegador. Use **Desconectar IA externa** para desativar a reconexão. A senha não é armazenada pelo JARVIS. Se a sessão expirar, entre novamente. Apenas modelos marcados com `:free` entram na seleção. O catálogo de modelos é reutilizado por cinco minutos e o último modelo gratuito que respondeu é priorizado. O JARVIS tenta até três por pergunta, com um limite de 18 segundos para consultas comuns e 27 segundos para consultas detalhadas ou imagens (sem contar eventual reconexão e fallback local). A resposta escrita aparece assim que chega, e é possível cancelar a consulta. O tempo real depende do provedor. Ative também a IA no aparelho para continuar quando as cotas acabarem. Não é preciso comprar créditos.
 
 O texto das perguntas, nome, notas e contexto recente podem ser compartilhados com o Puter e os provedores escolhidos. Para evitar o envio, fique no modo local.
 
