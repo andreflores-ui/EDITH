@@ -1,4 +1,4 @@
-// Geometria e rasterizador recuperados do projeto EDITH.
+// Geometria e rasterizador recuperados do projeto JARVIS.
 class V{
  constructor(x=0,y=0,z=0){Object.assign(this,{x,y,z})}
  clone(){return new V(this.x,this.y,this.z)}

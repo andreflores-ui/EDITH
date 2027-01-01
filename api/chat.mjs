@@ -14,7 +14,7 @@ export default async function chat(req,res){
  res.setHeader('Cache-Control','no-store');
  const fail=(code,error)=>res.status(code).json({error});
  if(req.method!=='POST')return fail(405,'method');
- const services=providers(),pass=process.env.EDITH_ACCESS;
+ const services=providers(),pass=process.env.JARVIS_ACCESS||process.env.EDITH_ACCESS;
  if(!services.length||!pass||pass.length<24)return fail(503,'setup');
  const a=Buffer.from(req.headers.authorization||''),b=Buffer.from('Bearer '+pass);
  if(a.length!==b.length||!timingSafeEqual(a,b))return fail(401,'access');

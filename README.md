@@ -1,6 +1,6 @@
 # JARVIS
 
-Na tela de abertura, use a senha única do JARVIS. Se já houver memórias protegidas pela senha antiga neste navegador, informe também a senha anterior uma vez para migrar os dados. O primeiro resumo usa o relógio do aparelho e a agenda do JARVIS.
+Na tela de abertura, digite o código `00` para entrar no JARVIS. É um bloqueio visual público, não uma senha segura. Se já houver memórias protegidas pela senha antiga neste navegador, informe também a senha anterior uma vez para migrar os dados. O primeiro resumo usa o relógio do aparelho e a agenda do JARVIS.
 
 1. Diga ou digite **configurações** e abra **Clima**. Digite sua cidade, toque em **Buscar cidade** e selecione o resultado. A previsão usa [Open-Meteo](https://open-meteo.com/).
 2. Para falar, toque no microfone. Para digitar, toque no teclado. Experimente “papai chegou”, “anotar estudar às 17 horas”, “lembre que gosto de astronomia” e “minhas memórias”.
@@ -14,7 +14,7 @@ Diga **Jarvis, vamos criar vídeos** para abrir o estúdio. Revise ou cole a his
 
 ## Memória
 
-O navegador guarda o perfil, as tarefas, as notas explícitas e até 40 trocas de conversa neste endereço. Limpar dados do site, mudar de domínio ou usar uma aba privada pode fazer a memória desaparecer. Os dados do perfil ficam criptografados neste navegador. Bloqueie pelo botão de energia antes de deixar o aparelho. A senha é a mesma em todos os dispositivos, mas o conteúdo local não é sincronizado. O código do site é público e o bloqueio é local. Evite salvar segredos. Para apagar, use os controles no menu.
+O navegador guarda o perfil, as tarefas, as notas explícitas e até 40 trocas de conversa neste endereço. Limpar dados do site, mudar de domínio ou usar uma aba privada pode fazer a memória desaparecer. Os dados do perfil ficam criptografados neste navegador, mas qualquer pessoa que conheça o código público `00` pode acessá-los; não guarde dados confidenciais. Bloqueie pelo botão de energia antes de deixar o aparelho. A senha é a mesma em todos os dispositivos, mas o conteúdo local não é sincronizado. O código do site é público e o bloqueio é local. Evite salvar segredos. Para apagar, use os controles no menu.
 
 As respostas de IA usam o nome, até 12 notas recentes abreviadas e as últimas seis perguntas e respostas, com limite de tamanho. A troca de modelo preserva esse contexto. Não há importação de conversas do ChatGPT.
 
@@ -30,11 +30,11 @@ O site estático funciona por HTTPS, inclusive no GitHub Pages, em navegadores m
 
 Para um administrador elegível, importe o repositório pela Vercel como projeto sem framework, na raiz. Configure as variáveis privadas do servidor e publique de novo.
 
-- `EDITH_ACCESS` é uma senha exclusiva e aleatória de pelo menos 24 caracteres para o painel do JARVIS.
+- `JARVIS_ACCESS` é uma senha exclusiva e aleatória de pelo menos 24 caracteres para o servidor opcional do JARVIS (não use `00`). A variável anterior continua aceita para instalações existentes.
 - `GROQ_FREE_KEY` é opcional e deve ser de uma conta Groq no plano gratuito. Não use uma chave paga. O servidor não verifica o plano.
 - `OPENROUTER_API_KEY` é opcional. As requisições usam somente `openrouter/free`, com preço máximo de entrada e saída zero.
 
-Verifique as condições de idade e utilização dos provedores. Não coloque chaves no GitHub nem no navegador. O administrador deve configurar as duas APIs para usar a troca entre elas. No painel, em **Servidor de IA opcional**, use apenas a senha JARVIS. Ela vale até fechar ou recarregar a aba.
+Verifique as condições de idade e utilização dos provedores. Não coloque chaves no GitHub nem no navegador. O administrador deve configurar as duas APIs para usar a troca entre elas. No painel, em **Servidor de IA opcional**, use apenas a senha privada do servidor, diferente de `00`. Ela vale até fechar ou recarregar a aba.
 
 Se a Groq atingir o limite, o servidor tenta o OpenRouter e respeita o tempo de espera indicado pelo serviço na mesma instância. Se ambos estiverem indisponíveis, o aparelho assume quando a IA local estiver habilitada. As conversas e o contexto podem ser transmitidos a ambos os provedores nesse modo. Desconecte o servidor para usar só o modelo local.
 

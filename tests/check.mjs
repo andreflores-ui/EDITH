@@ -3,8 +3,8 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import chat from '../api/chat.mjs';
 const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
-// Test-only access fixture. The deployed password never enters the test suite.
-const testPass='example-only';
+// Public local access code; server authentication is separate.
+const testPass='00';
 const salt=crypto.getRandomValues(new Uint8Array(16)),iv=crypto.getRandomValues(new Uint8Array(12));
 async function fixture(password,plain){
  const input=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveKey']);
@@ -12,7 +12,7 @@ async function fixture(password,plain){
  const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(plain));
  return JSON.stringify({salt:[...salt],iv:[...iv],data:[...new Uint8Array(data)]});
 }
-const loginScript=html.split('<script type="module">')[1].split('</script>')[0].replace(/const fixedGate=.*?;/,'const fixedGate='+await fixture(testPass,'JARVIS')+';')
+const loginScript=html.split('<script type="module">')[1].split('</script>')[0]
  .replace(/const voiceGate=.*?;/,'const voiceGate='+await fixture('teste curto',testPass)+';');
 const storage=new Map();
 const noop=()=>{};
@@ -248,6 +248,22 @@ assert(again.nodes.mic.onclick&&again.nodes.repeat.hidden);
 again.nodes.typed.value='minhas memórias';again.nodes.command.onsubmit({preventDefault:noop,target:{reset:noop}});
 assert.match(again.nodes.answer.textContent,/fromV2/);
 console.log('OK: rotation from v2 and subsequent sign-in');
+const v3=JSON.parse(await fixture('previous-code',JSON.stringify({notes:['fromV3'],muted:true})));
+v3.format=3;
+storage.set('jarvis.vault.v1',JSON.stringify(v3));
+const rotated=app(null,true);
+await login(rotated,'previous-code');
+assert.match(rotated.nodes.notice.textContent,/negado/);
+await login(rotated,'00');
+assert.equal(rotated.nodes.repeat.hidden,false);
+await login(rotated,'00','bad-old-code');
+assert.deepEqual(JSON.parse(storage.get('jarvis.vault.v1')),v3);
+await login(rotated,'00','previous-code');
+const reopened=app(null,true);
+await login(reopened,'00');
+reopened.nodes.typed.value='minhas memórias';reopened.nodes.command.onsubmit({preventDefault:noop,target:{reset:noop}});
+assert.match(reopened.nodes.answer.textContent,/fromV3/);
+console.log('OK: existing format-3 vault password rotation to 00');
 
 let recognition;
 class MockRecognition{
