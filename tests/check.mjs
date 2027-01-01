@@ -12,8 +12,7 @@ async function fixture(password,plain){
  const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(plain));
  return JSON.stringify({salt:[...salt],iv:[...iv],data:[...new Uint8Array(data)]});
 }
-const loginScript=html.split('<script type="module">')[1].split('</script>')[0]
- .replace(/const voiceGate=.*?;/,'const voiceGate='+await fixture('teste curto',testPass)+';');
+const loginScript=html.split('<script type="module">')[1].split('</script>')[0];
 const storage=new Map();
 const noop=()=>{};
 function app(puter,locked=false,SpeechRecognition,search=""){
@@ -176,7 +175,9 @@ animated.run('micActive=false;listening=null;voiceImpulse=0');
 assert.equal(animated.run('orbTarget(.016)'),0);
 assert(html.includes('aria-label="Cadeado holográfico de segurança"'));
 assert(!html.includes('id="brand"'));
-console.log('OK: lightweight animation cadence, local TTS signal, recognition pulse and security artwork');
+assert(html.includes('class="coreRing ring0"'));
+assert(!html.includes('canvas width="512" height="512" id="loop"'));
+console.log('OK: CSS core animation, local TTS signal, recognition pulse and security artwork');
 storage.clear();
 storage.set('edith.personal.v1',JSON.stringify({notes:['oldNote'],muted:true}));
 const login=async(a,password,confirm='')=>{
@@ -355,36 +356,21 @@ class MockRecognition{
  start(){recognition=this}
  abort(){}
 }
-const voiceApp=app(null,true,MockRecognition);
-const speak=async text=>{
- voiceApp.nodes.speakKey.click();
- assert.equal(recognition.lang,'pt-BR');
- await recognition.onresult({results:[[{transcript:text}]]});
-};
-await speak('outro comando');
-assert(!voiceApp.nodes.mic.onclick);
-voiceApp.nodes.speakKey.click();
-const canceled=recognition;
-voiceApp.nodes.speakKey.click();
-await canceled.onresult({results:[[{transcript:'teste curto'}]]});
-assert(!voiceApp.nodes.mic.onclick);
-await speak('teste curto 42');
-assert(!voiceApp.nodes.mic.onclick);
-await speak('Teste curto!');
-assert(voiceApp.nodes.mic.onclick);
-assert.equal(voiceApp.nodes.password.value,'');
-assert(locked.nodes.speakKey.hidden);
-console.log('OK: voice gate, wrong phrase, cancel, fallback and exact phrase');
+const codeOnly=app(null,true,MockRecognition);
+assert(!codeOnly.nodes.speakKey&&!codeOnly.nodes.stopGate);
+await login(codeOnly,'old voice phrase');
+assert(!codeOnly.nodes.mic.onclick);
+await login(codeOnly,'00');
+assert(codeOnly.nodes.mic.onclick);
+assert.equal(codeOnly.nodes.password.value,'00'); // mock form reset is a no-op
+console.log('OK: access by typed code only, voice commands remain available');
 let finalResult;
 class PausableMic extends MockRecognition{
  stop(){return this.onresult({results:[Object.assign([{transcript:finalResult}],{isFinal:true})]})}
  abort(){}
 }
 const micApp=app(null,true,PausableMic);
-micApp.nodes.speakKey.click();
-assert.equal(micApp.nodes.stopGate.hidden,false);
-finalResult='teste curto';
-await micApp.nodes.stopGate.onclick();
+await login(micApp,'00');
 assert(micApp.nodes.listen.onclick);
 micApp.nodes.panel.showModal=()=>micApp.env.settingsShown=true;
 micApp.nodes.listen.click();

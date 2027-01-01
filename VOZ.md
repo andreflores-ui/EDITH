@@ -6,4 +6,4 @@ O modo Automático prioriza vozes masculinas brasileiras naturais de alta qualid
 
 Dependências do navegador: @mintplex-labs/piper-tts-web 1.0.3, ONNX Runtime Web 1.18.0, WebAssembly e Web Audio.
 
-O núcleo da Central de Operações acompanha a intensidade do áudio gerado localmente via Web Audio. Em vozes nativas, reage a eventos de palavras quando disponíveis; na escuta, reage aos eventos de reconhecimento, sem pedir uma segunda captura de microfone. O navegador controla a cadência da animação e respeita a preferência por movimento reduzido.
+O núcleo da Central de Operações acompanha a intensidade do áudio gerado localmente via Web Audio. Em vozes nativas, reage a eventos de palavras quando disponíveis; na escuta, reage aos eventos de reconhecimento, sem pedir uma segunda captura de microfone. Os anéis giram com animações CSS independentes e o áudio modifica somente a escala e a luminosidade do núcleo. Em repouso não há redesenho do canvas nem medição de áudio. O navegador respeita a preferência por movimento reduzido. O acesso é exclusivamente pelo código digitado; o microfone permanece disponível após entrar.
