@@ -244,9 +244,10 @@ body:has(dialog[open]) .coreRing{animation-play-state:paused}
 <button id="toggle"></button></details>
 <details name="settings"><summary>Inteligência artificial</summary>
 <p id="aiState" role="status">Comandos locais disponíveis</p>
-<label>Modelo local<select id="localModel" style="width:100%;padding:10px;background:#06172d;color:white;border:1px solid #265680;border-radius:9px"><option value="lite">SmolLM2 360M · básico e leve (~365 MB)</option><option value="1B">Llama 3.2 1B · intermediário (~1,7 GB)</option><option value="3B">Llama 3.2 3B · mais pesado</option></select></label>
-<button id="install">Ativar IA no aparelho</button><button id="cancelLocal" hidden style="display:none">Cancelar download</button><progress id="localProgress" hidden max="100" style="width:100%"></progress>
-<p>A opção básica baixa cerca de 365 MB de pesos, além dos arquivos de execução; tem limitações em português. Modelos Llama precisam de mais memória. Use Wi-Fi. A IA local pode errar e não pesquisa na internet; cálculos simples e modelos de planilhas funcionam sem instalar nada.</p>
+<label>Modelo local<select id="localModel" style="width:100%;padding:10px;background:#06172d;color:white;border:1px solid #265680;border-radius:9px"><option value="lite">SmolLM2 360M · básico e leve (~365 MB)</option><option value="1B">Llama 3.2 1B · intermediário (~1,7 GB)</option><option value="3B">Llama 3.2 3B · avançado (~3,4 GB de pesos)</option></select></label>
+<label>Modo de execução<select id="localDevice"><option value="auto">Automático (GPU ou CPU)</option><option value="wasm">CPU · compatibilidade</option><option value="webgpu">GPU · desempenho (se suportado)</option></select></label>
+<button id="install">Ativar IA no aparelho</button><button id="reuseLocal">Reutilizar modelo baixado (sem baixar pesos)</button><button id="storageLocal">Ver armazenamento do site</button><p id="localStorageInfo" role="status"></p><p id="localDetail" role="status"></p><button id="cancelLocal" hidden style="display:none">Cancelar download</button><progress id="localProgress" hidden max="100" style="width:100%"></progress>
+<p>A opção básica baixa cerca de 365 MB de pesos, além dos arquivos de execução; tem limitações em português. O modelo 3B usa cerca de 3,4 GB de disco, além de memória RAM para executar. Em notebooks com pouca RAM, ele pode não funcionar. Use Wi-Fi. Se já baixou os pesos, use Reutilizar modelo baixado. A IA local pode errar e não pesquisa na internet; cálculos simples e modelos de planilhas funcionam sem instalar nada.</p>
 
 <p>Somente modelos gratuitos. Ao conectar, as perguntas, o nome, até 12 memórias e 6 trocas recentes poderão ser enviados ao Puter e aos modelos selecionados. Use uma conta autorizada. Não informe chaves nem dados de pagamento.</p>
 <button id="online">Conectar IA externa</button>
@@ -785,6 +786,7 @@ Object.assign(profile,vault.profile);
 if(!['lite','1B','3B'].includes(profile.localModel)||!profile.local&&profile.localInstallerVersion!==2){profile.localModel='lite';profile.local=false}
 profile.localInstallerVersion=2;
 $('localModel').value=profile.localModel;
+if(!['auto','wasm','webgpu'].includes(profile.localDevice))profile.localDevice='auto';$('localDevice').value=profile.localDevice;
 profile.place??={name:'Castro',label:'Castro, Paraná, BR',lat:-24.79,lon:-50.01};
 voiced=!profile.muted;
 function refresh(){
@@ -981,9 +983,9 @@ function cancelAI(){
  aborter?.abort();aborter=null;externalAbort?.abort();externalAbort=null;
  if(pending){pending('cancelled');syncAI()}
 }
-function local(messages){
+function local(messages,cachedOnly=!!messages){
  return new Promise((resolve,reject)=>{
-  worker??=new Worker('./local.js?v=4',{type:'module'});
+  worker??=new Worker('./local.js?v=5',{type:'module'});
   let idle,done=false,stage='engine',lastAggregate=-1,lastFile='';
   const limit=setTimeout(()=>finish(null,'O carregamento passou de 30 minutos. Tente a opção básica.'),1800000);
   const watchdog=()=>{clearTimeout(idle);idle=setTimeout(()=>finish(null,stage==='download'?'O download parou de avançar. Verifique a conexão e tente novamente.':stage==='generating'?'O modelo demorou demais para responder.':'O modelo não conseguiu inicializar neste aparelho.'),stage==='generating'?90000:120000)};
@@ -997,7 +999,8 @@ function local(messages){
   worker.onerror=()=>finish(null,'O navegador não conseguiu carregar o motor de IA.');
   worker.onmessage=({data})=>{
    if(data.error){
-    const why=data.reason==='memory'?'Memória insuficiente. Escolha SmolLM2 básico.':data.reason==='network'?'Falha de conexão ao baixar o modelo.':'Falha ao inicializar ou executar o modelo no navegador.';
+    const why=data.reason==='cache'?'Os arquivos necessários não estão completos no cache. Nenhum novo peso foi baixado.':data.reason==='memory'?'Memória insuficiente para este modelo. Tente um menor. Os arquivos baixados não foram apagados.':data.reason==='network'?'Falha de conexão ao carregar o modelo.':'Falha ao inicializar ou executar o modelo no navegador'+(data.device?' ('+data.device+')':'')+'.';
+    $('localDetail').textContent='Diagnóstico: '+(data.detail||data.reason||'falha de execução')+' — '+(data.stage||'motor');
     return finish(null,why);
    }
    if(data.stage){
@@ -1012,7 +1015,7 @@ function local(messages){
      else progress.removeAttribute?.('value');
      const mb=n=>(n/1e6).toFixed(1).replace('.',',')+' MB';
      const info=Number.isFinite(data.aggregate)?' · '+mb(data.aggregate)+' recebidos':'';
-     $('aiState').textContent='Baixando '+localName()+info+(data.total>0?' · arquivo '+Math.floor(100*data.loaded/data.total)+'%':'')+' — '+(data.file||'arquivos do modelo');
+     $('aiState').textContent=(cachedOnly||data.cachedOnly?'Reutilizando arquivos de ':'Carregando arquivos de ')+localName()+info+(data.total>0?' · arquivo '+Math.floor(100*data.loaded/data.total)+'%':'')+' — '+(data.file||'arquivos do modelo');
     }else{
      progress.hidden=true;
      $('aiState').textContent=stage==='engine'?'Carregando motor de IA…':stage==='testing'?'Testando o modelo no seu aparelho…':stage==='generating'?'IA local respondendo…':'Inicializando modelo '+(data.device||'')+'…';
@@ -1021,11 +1024,11 @@ function local(messages){
    }
    finish(data);
   };
-  worker.postMessage({messages,variant:profile.localModel});
+  $('localDetail').textContent='';worker.postMessage({messages,variant:profile.localModel,device:profile.localDevice,cachedOnly});
  });
 }
 function installationUI(on){
- installing=on;$('install').disabled=on;$('localModel').disabled=on;$('cancelLocal').hidden=!on;$('cancelLocal').style.display=on?'flex':'none';if(!on)$('localProgress').hidden=true;
+ installing=on;$('install').disabled=on;$('localModel').disabled=on;$('localDevice').disabled=on;$('reuseLocal').disabled=on;$('cancelLocal').hidden=!on;$('cancelLocal').style.display=on?'flex':'none';if(!on)$('localProgress').hidden=true;
 }
 $('cancelLocal').onclick=()=>{
  if(!installing)return;stop();installationUI(false);$('aiState').textContent='Download cancelado. Você pode tentar de novo.';
@@ -1033,17 +1036,27 @@ $('cancelLocal').onclick=()=>{
 $('localModel').onchange=()=>{
  stop();worker?.terminate();worker=null;profile.local=false;profile.localModel=$('localModel').value;save();syncAI();
 };
-$('install').onclick=async()=>{
+$('localDevice').onchange=()=>{stop();worker?.terminate();worker=null;profile.local=false;profile.localDevice=$('localDevice').value;save();syncAI()};
+async function activateLocal(cachedOnly=false){
  stop();
- if(profile.local){
+ if(profile.local&&!cachedOnly){
   profile.local=false;worker?.terminate();worker=null;save();syncAI();return;
  }
  const id=version;$('aiState').textContent='Preparando IA local…';installationUI(true);
  try{
-  await local(null);
+  await local(null,cachedOnly);
   if(id===version){profile.local=true;save();syncAI();}
  }catch(e){if(id===version)$('aiState').textContent=e.message||'Não foi possível baixar a IA.'}
  finally{installationUI(false)}
+}
+$('install').onclick=()=>activateLocal(false);
+$('reuseLocal').onclick=()=>activateLocal(true);
+$('storageLocal').onclick=async()=>{
+ try{
+  const estimate=await navigator.storage.estimate();
+  const fmt=b=>b>=1e9?(b/1e9).toFixed(2).replace('.',',')+' GB':(b/1e6).toFixed(1).replace('.',',')+' MB';
+  $('localStorageInfo').textContent='O navegador estima '+fmt(estimate.usage||0)+' de armazenamento neste site (modelos, voz e outros dados). Nenhum arquivo foi apagado.';
+ }catch{$('localStorageInfo').textContent='O navegador não disponibilizou a estimativa de armazenamento.'}
 };
 function syncAI(){
  $('install').textContent=profile.local?'Desativar IA do aparelho':'Ativar IA no aparelho';
@@ -1474,7 +1487,7 @@ async function ask(q){
  if(!result?.answer&&profile.local){
   const failure=result?.error;
   $('mode').textContent='IA LOCAL';
-  try{result={...await local(context),provider:localName()+' local'}}catch{result={error:(failure?failure+' ':'')+'A IA local também não respondeu.'}}
+  try{result={...await local(context),provider:localName()+' local'}}catch(e){result={error:(failure?failure+' ':'')+(e.message||'A IA local também não respondeu.')}}
   if(id!==version)return;
  }
  if(!result?.answer)return show('JARVIS',result?.error||'A IA está indisponível. Tente novamente mais tarde ou verifique as configurações.',false);

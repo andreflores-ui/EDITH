@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
+const source=readFileSync(new URL('../local.js',import.meta.url),'utf8');
+const calls=[],events=[];
+let disposed=0;
+const self={navigator:{gpu:{}},postMessage:m=>events.push(m)};
+const env=vm.createContext({self,engine:{env:{backends:{onnx:{wasm:{}}}},pipeline:async(task,id,opts)=>{
+ calls.push({task,id,opts});
+ const generate=async()=>{
+  if(opts.device==='webgpu')throw Error('GPU kernel failed at inference');
+  return [{generated_text:'OK'}];
+ };
+ generate.dispose=async()=>{disposed++};
+ return generate;
+}}});
+vm.runInContext(source+'\nloadEngine=async()=>engine;',env);
+await self.onmessage({data:{variant:'3B',device:'auto',cachedOnly:true}});
+assert.equal(calls.length,2);
+assert.equal(calls[0].opts.device,'webgpu');
+assert.equal(calls[1].opts.device,'wasm');
+assert.equal(calls[0].opts.use_external_data_format,2);
+assert(calls.every(c=>c.opts.local_files_only&&c.opts.dtype==='q4'));
+assert.equal(disposed,1);
+assert.equal(events.at(-1).ready,true);
+assert.equal(events.at(-1).device,'wasm');
+await self.onmessage({data:{variant:'3B',device:'auto',messages:[{role:'user',content:'Olá'}],cachedOnly:true}});
+assert.equal(events.at(-1).answer,'OK');
+assert.equal(calls.length,2);
+env.engine.pipeline=async()=>{throw Error('local_files_only=true and file was not found locally')};
+await self.onmessage({data:{variant:'1B',device:'auto',cachedOnly:true}});
+assert.equal(events.at(-1).reason,'cache');
+assert.equal(events.at(-1).error,true);
+console.log('OK: 3B shard count, GPU inference failure -> CPU, cached-only requests, reuse and absent cache diagnostic');
