@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import {startRouterAuth,finishRouterAuth,routerChat} from '../router.mjs';
+const map=new Map(),storage={setItem:(k,v)=>map.set(k,v),getItem:k=>map.get(k),removeItem:k=>map.delete(k)};
+const auth=new URL(await startRouterAuth({origin:'https://example.com',pathname:'/EDITH/'},storage,crypto));
+assert.equal(auth.origin,'https://openrouter.ai');
+assert.equal(auth.searchParams.get('code_challenge_method'),'S256');
+const callback=new URL(auth.searchParams.get('callback_url'));
+assert(callback.searchParams.get('jarvis_router_state'));
+callback.searchParams.set('code','test-code');
+let cleaned;
+const key=await finishRouterAuth({href:callback.href},{replaceState:(_,__,url)=>cleaned=url},storage,async(url,opts)=>{
+ assert.equal(url,'https://openrouter.ai/api/v1/auth/keys');
+ const body=JSON.parse(opts.body);assert.equal(body.code,'test-code');
+ assert(body.code_verifier.length>=43);
+ assert.equal(body.code_challenge_method,'S256');
+ return Response.json({key:'sk-or-v1-test'});
+});
+assert.equal(key,'sk-or-v1-test');assert.equal(map.size,0);assert(!cleaned.includes('code='));
+const result=await routerChat(key,[{role:'user',content:'2+2'}],{fetcher:async(url,opts)=>{
+ const body=JSON.parse(opts.body);assert.equal(body.model,'openrouter/free');
+ assert.deepEqual(body.provider.max_price,{prompt:0,completion:0});
+ assert.equal(opts.headers.Authorization,'Bearer sk-or-v1-test');
+ return Response.json({model:'test:free',choices:[{message:{content:'4'},finish_reason:'stop'}]});
+}});
+assert.equal(result.answer,'4');
+let chunks=[];
+const streamed=await routerChat(key,[{role:'user',content:'oi'}],{onChunk:x=>chunks.push(x),fetcher:async()=>new Response('data: {"model":"test:free","choices":[{"delta":{"content":"O"}}]}\n\ndata: {"choices":[{"delta":{"content":"lá"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',{headers:{'content-type':'text/event-stream'}})});
+assert.equal(streamed.answer,'Olá');assert.deepEqual(chunks,['O','Olá']);
+await assert.rejects(()=>routerChat(key,[],{fetcher:async()=>new Response('',{status:429})}),/cota gratuita/);
+console.log('OK: OAuth PKCE, cleaned callback, memory-only key, zero-cost route, streaming and quota message');

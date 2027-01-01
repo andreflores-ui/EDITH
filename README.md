@@ -4,7 +4,7 @@ Na tela de abertura, digite o código `00` para entrar no JARVIS. É um bloqueio
 
 1. Diga ou digite **configurações** e abra **Clima**. Digite sua cidade, toque em **Buscar cidade** e selecione o resultado. A previsão usa [Open-Meteo](https://open-meteo.com/).
 2. Para falar, toque no microfone. Para digitar, toque no teclado. Experimente “papai chegou”, “anotar estudar às 17 horas”, “lembre que gosto de astronomia” e “minhas memórias”.
-3. Para conversar sem conta, use **Ativar IA no aparelho** no Wi-Fi. Escolha Llama 3.2 3B (melhor qualidade, cerca de 2 GB) ou 1B (mais leve, cerca de 1 GB). O modelo antigo foi desativado e o novo download depende de autorização pelo botão de ativação. O modelo local pode errar e exige memória livre. A [voz](VOZ.md) tem download próprio.
+3. Para conversar sem conta, abra **Ativar IA no aparelho** no Wi-Fi. A opção padrão SmolLM2 360M baixa cerca de 365 MB de pesos (mais o motor e tokenizador), mas é limitada em português. Llama 3.2 1B baixa cerca de 1,7 GB; 3B exige ainda mais memória. O progresso exibe bytes reais de todos os arquivos, inclusive pesos externos, e separa download, inicialização e teste de inferência. Cancele a qualquer momento. Um download sem avanço por dois minutos é encerrado com diagnóstico. O navegador pode perder o cache ao fechar uma sessão no modo visitante. Cálculos aritméticos e modelos de planilha locais funcionam sem baixar um modelo. A [voz](VOZ.md) tem download próprio.
 
 Por privacidade, escolha a cidade no aparelho. Apenas o nome pesquisado e as coordenadas da cidade são usados para a busca e previsão. A agenda é uma lista de tarefas própria, sem sincronização com outros calendários.
 
@@ -53,3 +53,7 @@ Diga “Jarvis, crie uma planilha de notas” ou “Jarvis, faça uma planilha d
 ### Geração avançada de planilhas
 
 O arquivo pode conter até oito abas, gráficos por aba, fórmulas entre abas existentes, cabeçalhos destacados, filtros, moeda e porcentagens. O editor mostra uma prévia de cada aba. Na geração com IA, uma resposta inválida ou incompleta não é baixada; o roteador tenta mais um modelo gratuito antes de informar a falha. Sem IA externa, o gerador local especializado cria controles mensais com lançamento e resumo vinculado, notas com quantidade de alunos e avaliações solicitada, estoque e vendas com totais. Dados não explicitamente reconhecidos não são inventados. Os modelos locais não interpretam qualquer pedido livre.
+
+## OpenRouter, alternativa ao Puter
+
+Abra **Configurações → Inteligência artificial → Conectar OpenRouter gratuito**. Autorize no site do OpenRouter e volte ao JARVIS (código 00). A autorização usa OAuth PKCE com verificador temporário e a chave permanece apenas na memória desta aba. Não é necessário colar uma chave no GitHub; ao recarregar, será necessário autorizar de novo. O JARVIS envia apenas solicitações ao roteador `openrouter/free`, com limites máximos de preço zero por entrada e saída; não solicita compra de créditos. O OpenRouter impõe cotas e pode falhar. O cartão Sistema distingue autorização de uma resposta efetivamente recebida. O teste de conexão envia uma pergunta curta. Se houver uma sessão Puter autorizada, ela continua disponível como alternativa.
