@@ -833,7 +833,7 @@ function updateOperations(){
  $('opsNotes').textContent=notes+(notes===1?' nota':' notas');
  $('opsHistory').textContent=turns+(turns===1?' conversa salva':' conversas salvas');
  $('opsStatus').textContent='Pronto';
- $('opsAi').textContent=access?'Servidor conectado':cloud?'IA externa conectada':profile.local?'IA local habilitada':'Comandos locais disponíveis';
+ $('opsAi').textContent=!externalChecked?'Verificando IA externa…':access?'Servidor conectado':cloud?'IA externa conectada':profile.local?'IA local habilitada':'Comandos locais disponíveis';
 }
 let opsWeatherKey='',opsWeatherUntil=0,opsWeatherSeq=0;
 async function updateOpsWeather(){
@@ -877,25 +877,34 @@ function weather(place){
   return result;
  });
 }
+function externalGreeting(){
+ if(access)return 'A IA externa está conectada pelo servidor.';
+ if(cloud)return 'A IA externa está conectada pelo Puter.';
+ return 'A IA externa não está conectada.';
+}
 function openingKey(){
  const d=day();
- return JSON.stringify([d.greet,d.date,profile.place,agenda(),voiced,profile.voiceMode]);
+ return JSON.stringify([d.greet,d.date,d.time,profile.place,agenda(),voiced,profile.voiceMode,externalGreeting()]);
 }
 function readyOpening(key){
  return prepared?.key===key&&prepared.until>Date.now();
 }
 function prepareOpening(){
+ if(!externalChecked)return restoring.then(()=>prepareOpening());
  const key=openingKey();
  if(readyOpening(key))return Promise.resolve(prepared);
  if(preparing?.key===key)return preparing.promise;
  const seq=++warmSequence;
- const d=day(),place=profile.place,plan=agenda(),hasVoice=voiced;
+ const d=day(),place=profile.place,plan=agenda(),hasVoice=voiced,external=externalGreeting(),taskCount=profile.tasks.length;
  if(!active){$('enter').hidden=true;$('state').textContent=hasVoice?'PREPARANDO SAUDAÇÃO':'CONSULTANDO TEMPO'}
  const promise=(async()=>{
   const decoder=window.OfflineAudioContext||window.webkitOfflineAudioContext;
   const loading=hasVoice&&decoder&&!preferredVoice()?deadline(loadVoice(),90000).catch(()=>null):null;
   const [temp,session]=await Promise.all([weather(place),loading]);
-  const text=spokenText(d.greet+' '+temp.speech+(profile.tasks.length?' Você tem '+profile.tasks.length+(profile.tasks.length===1?' tarefa.':' tarefas.') :''));
+  if(seq===warmSequence&&key!==openingKey()){preparing=null;return prepareOpening()}
+  const tasks=taskCount?'Você tem '+taskCount+(taskCount===1?' tarefa':' tarefas')+' na agenda.':'Você não tem tarefas na agenda.';
+  const time=(d.time.startsWith('01:')||d.time.startsWith('1:')?'Agora é ':'Agora são ')+d.time+'.';
+  const text=spokenText(d.greet+' '+temp.speech+' '+time+' '+tasks+' '+external);
   let buffer=null;
   if(session&&seq===warmSequence){
    try{
@@ -908,7 +917,7 @@ function prepareOpening(){
     }
    }catch{}
   }
-  const result={key,text,line:temp.line,plan,buffer,until:temp.until};
+  const result={key,text,line:temp.line,plan,external,time:d.time,buffer,until:temp.until};
   if(seq===warmSequence){
    preparing=null;prepared=result;
    if(key!==openingKey())return prepareOpening();
@@ -923,15 +932,18 @@ function prepareOpening(){
 }
 async function brief(){
  stop();
- const id=version,key=openingKey();
+ const id=version;
  if(active){$('card').hidden=true;$('mode').textContent='PREPARANDO RESUMO'}
+ if(!externalChecked)await restoring;
+ if(id!==version)return;
+ const key=openingKey();
  const item=readyOpening(key)?prepared:await prepareOpening();
  if(id!==version)return;
  if(openingKey()!==item.key)return brief();
  const d=day();
  start();
  $('topic').textContent='RESUMO DO DIA  ·  '+d.time;
- $('answer').textContent=d.greet+'\n'+d.date+'\n\n'+item.line+'\n\n'+item.plan;
+ $('answer').textContent=d.greet+'\n'+d.date+' • '+item.time+'\n\n'+item.line+'\n\n'+item.plan+'\n\n'+item.external;
  $('card').hidden=true;
  if(!voiced){reveal(id);mode();return}
  $('mode').textContent='';
@@ -1012,7 +1024,7 @@ $('connect').onclick=async()=>{
  }catch{$('connection').textContent='Confira a senha e se o servidor está configurado.'}
 };
 const paused=new Map();
-let cloud=false, sdkPromise;
+let cloud=false, sdkPromise, externalChecked=false;
 function supportsImages(m){
  const inputs=m.modalities?.input??m.architecture?.input_modalities??m.input_modalities;
  if(inputs)return inputs.includes('image');
@@ -1057,7 +1069,7 @@ async function reconnect(){
  }catch{cloudState(false,'Não foi possível reconectar agora. Tente novamente ou use a IA local.')}
  finally{btn.disabled=false}
 }
-const restoring=reconnect();
+const restoring=reconnect().finally(()=>{externalChecked=true;if(active)updateOperations()});
 function cloudState(on,info){
  cloud=on;
  $('online').textContent=on?'Desconectar IA externa':'Conectar IA externa';
