@@ -1,6 +1,6 @@
 # JARVIS
 
-Na tela de abertura, digite o código `00` para entrar no JARVIS. É um bloqueio visual público, não uma senha segura. Se já houver memórias protegidas pela senha antiga neste navegador, informe também a senha anterior uma vez para migrar os dados. O primeiro resumo usa o relógio do aparelho e a agenda do JARVIS.
+Na tela de abertura, digite o código `00` para entrar no JARVIS. É um bloqueio visual público, não uma senha segura. Se já houver memórias protegidas pela senha antiga neste navegador, informe também a senha anterior uma vez para migrar os dados. Se não souber a senha antiga, escolha **Apagar memórias antigas e entrar** e confirme a exclusão do perfil local (memórias, conversas, tarefas e preferências). O site e suas funções permanecem intactos. O primeiro resumo usa o relógio do aparelho e a agenda do JARVIS.
 
 1. Diga ou digite **configurações** e abra **Clima**. Digite sua cidade, toque em **Buscar cidade** e selecione o resultado. A previsão usa [Open-Meteo](https://open-meteo.com/).
 2. Para falar, toque no microfone. Para digitar, toque no teclado. Experimente “papai chegou”, “anotar estudar às 17 horas”, “lembre que gosto de astronomia” e “minhas memórias”.

@@ -264,6 +264,30 @@ await login(reopened,'00');
 reopened.nodes.typed.value='minhas memórias';reopened.nodes.command.onsubmit({preventDefault:noop,target:{reset:noop}});
 assert.match(reopened.nodes.answer.textContent,/fromV3/);
 console.log('OK: existing format-3 vault password rotation to 00');
+// Local reset never requires the old password and only happens after confirmation.
+const inaccessible=JSON.parse(await fixture('forgotten-password',JSON.stringify({name:'Old name',notes:['old secret note'],tasks:['old task'],turns:[{q:'old question',a:'old answer'}]})));
+inaccessible.format=3;
+storage.set('jarvis.vault.v1',JSON.stringify(inaccessible));
+storage.set('edith.personal.v1',JSON.stringify({notes:['old legacy note']}));
+const resetApp=app(null,true);
+assert.equal(resetApp.nodes.resetOld.hidden,true);
+await login(resetApp,'00');
+assert.equal(resetApp.nodes.resetOld.hidden,false);
+resetApp.env.confirm=()=>false;
+await resetApp.nodes.resetOld.onclick();
+assert.deepEqual(JSON.parse(storage.get('jarvis.vault.v1')),inaccessible);
+resetApp.env.confirm=()=>true;
+await resetApp.nodes.resetOld.onclick();
+assert(resetApp.nodes.mic.onclick);
+assert(!storage.has('edith.personal.v1'));
+assert.equal(resetApp.nodes.opsTasks.textContent,'0 tarefas');
+assert.equal(resetApp.nodes.opsNotes.textContent,'0 notas');
+const afterReset=app(null,true);
+await login(afterReset,'00');
+assert(afterReset.nodes.mic.onclick);
+assert.equal(afterReset.nodes.repeat.hidden,true);
+assert.equal(afterReset.nodes.opsNotes.textContent,'0 notas');
+console.log('OK: confirmed local reset and immediate sign-in with 00');
 
 let recognition;
 class MockRecognition{

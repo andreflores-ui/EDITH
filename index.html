@@ -43,6 +43,7 @@ main{background:radial-gradient(ellipse at 50% 38%,#082540 0,transparent 56%),ra
 #stopGate,#stopTalk{color:#fff;background:#72283b;border:1px solid #ff8595;min-height:46px;padding:0 16px;font-weight:600}
 #stopGate:before,#stopTalk:before{content:"";background:#ff9ca9;width:11px;height:11px;border-radius:2px}
 #notice{font-size:13px;line-height:1.4;color:#c0dced;min-height:2.8em}
+#resetOld{width:100%;min-height:46px;border:1px solid #bb7183;background:#321a2b;color:#ffd3db;border-radius:24px;font-weight:600;padding:8px 12px}
 .locked{overflow:auto}
 
 @media(max-height:570px) and (min-width:620px){.locked #intro{gap:4vw}.locked #orb{height:min(62dvh,33vw)}}
@@ -60,6 +61,7 @@ main{background:radial-gradient(ellipse at 50% 38%,#082540 0,transparent 56%),ra
 </div>
 <input hidden id="repeat" type="password" placeholder="Senha antiga deste aparelho" aria-label="Senha antiga deste aparelho" autocomplete="off">
 <button disabled id="authorize">Desbloquear</button>
+<button type="button" hidden id="resetOld">Apagar memórias antigas e entrar</button>
 <span id="notice" role="status"></span>
 </form>
 <div id="welcome"><small id="state" role="status">PREPARANDO SAUDAÇÃO</small><button hidden disabled id="enter">Ativar por toque</button></div></div>
@@ -310,7 +312,8 @@ dialog input:focus-visible{outline:1px solid #51ccff}
 <script type="importmap">{"imports":{"onnxruntime-web":"https://esm.sh/onnxruntime-web@1.18.0?bundle"}}</script>
 <script type="module">
 const byId=id=>document.getElementById(id);
-const gate=byId('gate'),pw=byId('password'),repeat=byId('repeat'),notice=byId('notice'),submit=byId('authorize');
+const gate=byId('gate'),pw=byId('password'),repeat=byId('repeat'),notice=byId('notice'),submit=byId('authorize'),resetOld=byId('resetOld');
+resetOld.hidden=true;
 const store='jarvis.vault.v1',legacy='edith.personal.v1';
 const enc=new TextEncoder(),bytes=a=>new Uint8Array(a);
 const random=n=>crypto.getRandomValues(bytes(n));
@@ -404,7 +407,12 @@ gate.onsubmit=e=>{
  if(listener)endListen();
  return verify(pendingSecret||pw.value.trim(),false);
 };
-async function verify(secret,spoken){
+resetOld.onclick=()=>{
+ if(busy||!pendingSecret||resetOld.hidden)return;
+ if(!confirm('Apagar as memórias, conversas, tarefas e preferências antigas deste aparelho e entrar no JARVIS? Isso não altera o site e não pode ser desfeito.'))return;
+ return verify(pendingSecret,false,true);
+};
+async function verify(secret,spoken,resetProfile=false){
  if(!secret||busy||submit.disabled)return;
  busy=submit.disabled=true;
  notice.textContent='VERIFICANDO ACESSO';
@@ -422,30 +430,30 @@ async function verify(secret,spoken){
    throw Object.assign(new Error('Código inválido'),{name:'OperationError'});
   }
   const record=snapshot===null?null:JSON.parse(snapshot);
-  let migrate=Boolean(record&&record.format!==3),text;
+  let migrate=Boolean(record&&(resetProfile||record.format!==3)),text;
   if(record&&!migrate){
    try{text=await openRecord(await derive(secret,bytes(record.salt)),record)}
    catch(err){if(err.name!=='OperationError')throw err;migrate=true}
   }
-  if(migrate&&!repeat.value){
+  if(migrate&&!resetProfile&&!repeat.value){
    audio?.close().catch(()=>{});
    pendingSecret=secret;pw.value='';pw.required=false;pw.disabled=true;
    gate.querySelector?.('.credentials')?.setAttribute('hidden','');
    talk.hidden=hint.hidden=true;
-   repeat.hidden=false;repeat.required=true;repeat.focus();
-   notice.textContent='Para preservar suas memórias, digite a senha antiga deste navegador só desta vez.';
+   repeat.hidden=false;repeat.required=true;repeat.focus();resetOld.hidden=false;
+   notice.textContent='Para recuperar os dados, digite a senha antiga. Se não lembrar, apague o perfil antigo e entre com 00.';
    busy=submit.disabled=false;
    return;
   }
   const salt=record&&!migrate?bytes(record.salt):random(16);
   const key=await derive(secret,salt);
   if(!record||migrate){
-   text=migrate?await openRecord(await derive(repeat.value,bytes(record.salt)),record):(localStorage.getItem(legacy)??'{}');
+   text=resetProfile?'{}':migrate?await openRecord(await derive(repeat.value,bytes(record.salt)),record):(localStorage.getItem(legacy)??'{}');
    JSON.parse(text);
    const next=await seal(key,salt,text);
    if(!migrate&&(localStorage.getItem(legacy)??'{}')!==text)throw Error();
    commit(next);
-   if(!migrate)localStorage.removeItem(legacy);
+   if(resetProfile||!migrate)localStorage.removeItem(legacy);
   }
   let writing=Promise.resolve(),failed=false;
   vault={profile:JSON.parse(text),audio,autoStart:true,
