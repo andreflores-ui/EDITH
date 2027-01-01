@@ -90,11 +90,87 @@ dialog input:focus-visible{outline:1px solid #51ccff}
 @keyframes arrival{from{opacity:0;transform:translateY(8px)}}
 @media(prefers-reduced-motion:reduce){#card{animation:none}}
 </style>
-<section id="hud" hidden>
-<div id="top"><span aria-hidden="true" style="width:42px"></span><div id="mode" role="status">EM ESPERA</div><button id="back" aria-label="Bloquear JARVIS"><svg viewBox="0 0 24 24"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg></button></div>
-<canvas width="640" height="640" id="loop" aria-hidden="true"></canvas>
-<div id="card" role="status" hidden><small id="topic"></small><span id="answer"></span></div>
-<div id="dock"><button id="type" aria-label="Digitar comando"><svg viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="3"/><path d="M5 10h2m2 0h2m2 0h2m2 0h2M7 14h10"/></svg></button><button id="listen" aria-label="Ouvir comando"></button><button hidden id="stopTalk">Parar de falar</button><button id="voice" aria-label="Alternar voz"></button></div>
+<style>
+.live main{background:radial-gradient(ellipse at 50% 38%,#092743 0%,#04101f 48%,#020811 90%)}
+#hud{grid-template-rows:76px minmax(0,1fr) 88px;gap:0;max-width:1500px;margin:auto}
+#top{padding:0 clamp(16px,4vw,56px)}
+#brand{display:flex;align-items:center;gap:12px;color:#b5edff}
+#brand svg{width:32px;height:32px;color:#60e0ff;filter:drop-shadow(0 0 8px #29c1ff66)}
+#brand strong{font-size:19px;letter-spacing:.23em}
+#mode{color:#72eaff;letter-spacing:.16em;line-height:1.45}
+#headerActions{display:flex;align-items:center;gap:6px}
+#headerActions button{border:1px solid #193c52;color:#a3e4fb}
+#opsScroll{width:100%;height:100%;min-height:0;overflow-y:auto;padding:12px clamp(16px,4vw,56px) 16px;scrollbar-width:thin;scrollbar-color:#1f6581 transparent}
+#opsHeading{text-align:center;margin:1px 0 18px;color:#8baec5;font:11px monospace;letter-spacing:.24em}
+#operationsGrid{display:grid;grid-template-columns:minmax(180px,1fr) minmax(285px,1.65fr) minmax(180px,1fr);gap:20px;max-width:1230px;margin:auto;min-height:calc(100% - 34px);align-items:center}
+.opsSide{display:grid;gap:13px;align-content:center}
+.opsTile{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:8px;width:100%;min-height:124px;padding:17px 18px;text-align:left;color:#d9f4ff;border:1px solid #214259;border-radius:15px;background:linear-gradient(145deg,#0a2236ad,#061422b8);box-shadow:inset 0 1px #87dfff0b;transition:border-color .18s,background .18s}
+.opsTile:hover,.opsTile:focus-visible{border-color:#4cc9ef;background:#0b2b40;color:white}
+.opsLabel{display:flex;align-items:center;gap:8px;font:10px monospace;letter-spacing:.15em;text-transform:uppercase;color:#87afc7}
+.opsLabel svg{width:19px;height:19px;color:#62dfff}
+.opsValue{font:500 clamp(20px,2.3vw,30px) system-ui;line-height:1.12;letter-spacing:-.025em;overflow-wrap:anywhere}
+.opsDescription{font:12px/1.3 system-ui;color:#a1bbce;overflow-wrap:anywhere;max-width:100%}
+#opsWeather .opsValue{font-size:clamp(19px,2.4vw,31px)}
+#coreStage{min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;gap:10px}
+#coreFrame{width:100%;position:relative;display:grid;place-items:center}
+#coreFrame:before,#coreFrame:after{content:"";width:26%;height:30%;position:absolute;top:35%;border-top:1px solid #28546c;border-bottom:1px solid #28546c;pointer-events:none}
+#coreFrame:before{left:0;border-left:1px solid #28546c;clip-path:polygon(0 0,85% 0,100% 16%,100% 84%,85% 100%,0 100%)}
+#coreFrame:after{right:0;border-right:1px solid #28546c;clip-path:polygon(15% 0,100% 0,100% 100%,15% 100%,0 84%,0 16%)}
+#loop{position:relative;top:auto;transform:none;width:min(100%,45dvh,390px);height:auto;aspect-ratio:1;z-index:1}
+#opsGreeting{font:500 17px system-ui;color:#b9e9ff;text-align:center;margin:0}
+#card{position:relative;max-width:100%;width:100%;max-height:190px;overflow:auto;margin-top:5px;background:#06182be8;border-color:#285d80;box-shadow:0 0 20px #043f6d22;cursor:pointer;text-align:left;padding:12px 16px;font-size:14px}
+#card small{font-size:10px}
+#dock{width:100%;grid-row:3;justify-content:center;padding:10px 12px;gap:18px;border-top:1px solid #133149;background:#030c17db}
+#dock button:not(#listen):not(#stopTalk){border-radius:50%;border:1px solid #23465e;color:#91cce7}
+#dock #listen{width:54px;height:54px;background:radial-gradient(#1b7baa,#075076);outline-color:#2587aa;box-shadow:0 0 24px #00baff50}
+@media(max-width:740px){
+ #hud{grid-template-rows:60px minmax(0,1fr) 76px}
+ #top{padding:0 13px;gap:8px}
+ #brand{gap:7px}#brand strong{font-size:15px;letter-spacing:.15em}#brand svg{width:25px;height:25px}
+ #headerActions{gap:3px}#headerActions button{min-width:35px;min-height:35px;width:35px;height:35px}
+ #headerActions svg{width:19px;height:19px}
+ #mode{font-size:9px;letter-spacing:.06em}#mode:after{width:55px;margin-top:5px}
+ #opsScroll{padding:8px 13px 14px}
+ #opsHeading{margin:1px 0 9px;font-size:10px}
+ #operationsGrid{display:flex;flex-direction:column;gap:10px;align-items:stretch;min-height:0}
+ #coreStage{order:-1;gap:5px}#loop{width:min(61vw,29dvh,245px)}
+ #coreFrame:before,#coreFrame:after{width:22%}
+ #opsGreeting{font-size:14px}
+ .opsSide{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+ .opsTile{padding:12px;min-height:96px;gap:5px;border-radius:12px}
+ .opsValue{font-size:21px}.opsDescription{font-size:11px}
+ #card{max-height:135px;max-width:440px;font-size:13px;padding:10px 12px}
+ #dock{gap:17px}
+}
+@media(max-height:520px) and (min-width:741px){#hud{grid-template-rows:50px minmax(0,1fr) 64px}#operationsGrid{gap:10px;align-items:start}#loop{width:min(34dvh,200px)}.opsTile{min-height:80px;padding:9px;gap:4px}#opsHeading{margin-bottom:8px}#card{max-height:105px}#dock #listen{width:42px;height:42px}}
+@media(prefers-reduced-motion:reduce){.opsTile{transition:none}}
+</style>
+<section id="hud" hidden aria-label="Central de operações">
+<div id="top">
+ <div id="brand"><svg viewBox="0 0 40 40" aria-hidden="true"><path d="M20 2 36 11V29L20 38 4 29V11ZM20 8 31 14V26L20 32 9 26V14ZM14 17H26L20 27Z"/></svg><strong>JARVIS</strong></div>
+ <div id="mode" role="status">EM ESPERA</div>
+ <div id="headerActions"><button id="opsSettings" aria-label="Configurações" title="Configurações"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/><circle cx="12" cy="12" r="7"/></svg></button><button id="back" aria-label="Bloquear JARVIS" title="Bloquear"><svg viewBox="0 0 24 24"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg></button></div>
+</div>
+<div id="opsScroll">
+ <h1 id="opsHeading">CENTRAL DE OPERAÇÕES</h1>
+ <div id="operationsGrid">
+  <div class="opsSide">
+   <button id="opsClock" class="opsTile"><span class="opsLabel"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Relógio</span><span id="opsTime" class="opsValue">--:--</span><span id="opsDate" class="opsDescription"></span></button>
+   <button id="opsWeather" class="opsTile"><span class="opsLabel"><svg viewBox="0 0 24 24"><path d="M12 2v2m7 2-2 2M4 6l2 2M18 12a5 5 0 1 0-10-1M6 20a4 4 0 0 1 0-8 6 6 0 0 1 11 1h1a3.5 3.5 0 0 1 0 7Z"/></svg>Clima</span><span id="opsTemp" class="opsValue">—</span><span id="opsCity" class="opsDescription">Consultando…</span></button>
+  </div>
+  <div id="coreStage">
+   <div id="coreFrame"><canvas width="640" height="640" id="loop" aria-hidden="true"></canvas></div>
+   <p id="opsGreeting">À sua disposição, senhor.</p>
+   <div id="card" role="status" hidden><small id="topic"></small><span id="answer"></span></div>
+  </div>
+  <div class="opsSide">
+   <button id="opsAgenda" class="opsTile"><span class="opsLabel"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4m8-4v4M8 14h3m3 0h2M8 17h3"/></svg>Agenda</span><span id="opsTasks" class="opsValue">0 tarefas</span><span id="opsNext" class="opsDescription">Sua agenda está livre.</span></button>
+   <button id="opsMemory" class="opsTile"><span class="opsLabel"><svg viewBox="0 0 24 24"><path d="M12 3a4 4 0 0 0-7 3 4 4 0 0 0-2 7 4 4 0 0 0 5 6 4 4 0 0 0 4 2m0-18a4 4 0 0 1 7 3 4 4 0 0 1 2 7 4 4 0 0 1-5 6 4 4 0 0 1-4 2V3M6 10l3 2m6 0 3-2M8 16l4-2m4 2-4-2"/></svg>Memória</span><span id="opsNotes" class="opsValue">0 notas</span><span id="opsHistory" class="opsDescription">Conversas salvas neste aparelho</span></button>
+   <button id="opsSystem" class="opsTile"><span class="opsLabel"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 2v3m6-3v3M9 19v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3"/></svg>Sistema</span><span id="opsStatus" class="opsValue">Pronto</span><span id="opsAi" class="opsDescription">Comandos locais</span></button>
+  </div>
+ </div>
+</div>
+<div id="dock"><button id="type" title="Digitar comando" aria-label="Digitar comando"><svg viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="3"/><path d="M5 10h2m2 0h2m2 0h2m2 0h2M7 14h10"/></svg></button><button id="listen" aria-label="Ouvir comando"></button><button hidden id="stopTalk">Parar de falar</button><button id="voice" title="Alternar voz" aria-label="Alternar voz"></button></div>
 </section>
 <style>
 #panel,#typing{margin:auto;height:auto;max-height:90dvh;max-width:94vw;border:1px solid #297899;border-radius:20px;background:linear-gradient(145deg,#0a213b,#040e23);box-shadow:0 20px 90px #0009}
@@ -129,7 +205,7 @@ dialog input:focus-visible{outline:1px solid #51ccff}
 <button id="close" aria-label="Fechar">×</button><h2 id="settingsTitle">Configurações</h2>
 <label>Como devo chamar você?<input id="callName" maxlength="32" placeholder="Senhor" autocomplete="off"></label>
 <details name="settings"><summary>Estúdios</summary>
-<button id="launchFilm">Criar vídeos</button><button id="launchArmor">Fabricar armaduras</button>
+<button id="launchFilm">Criar vídeos</button>
 </details>
 <details name="settings"><summary>Voz</summary>
 <label>Tom da voz
@@ -230,39 +306,7 @@ dialog input:focus-visible{outline:1px solid #51ccff}
 <canvas id="frames" width="540" height="960" aria-label="Animação em blocos"></canvas>
 <video hidden id="movie" controls playsinline></video>
 </div></div></dialog>
-<style>
-#workshop{width:min(1040px,96vw);max-width:none;height:min(820px,94dvh);padding:0;margin:auto;overflow:hidden;border:1px solid #267b9b;border-radius:20px;background:#04132a}
-#bench{height:100%;display:grid;grid-template-columns:1fr 290px}
-#projection{position:relative;min-height:0;background:radial-gradient(ellipse,#0861a34d,transparent 68%),radial-gradient(#17609677 .9px,transparent 1px);background-size:auto,22px 22px}
-#projection canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;filter:drop-shadow(0 0 10px #00cfff44)}
-#benchTools{overflow:auto;padding:18px;background:#071e38;border-left:1px solid #15415f}
-#benchTools h2{font-size:21px;margin:0 0 12px}
-#benchTools p{margin:7px 0 12px}
-#benchTools button,#benchTools select{justify-content:center;border:1px solid #236085;background:#081a30;color:#a4eeff;border-radius:10px;min-height:42px;margin:0;padding:8px;font:14px system-ui}
-#benchTools button[aria-pressed=true]{background:#6beaff;color:#03172c}
-#benchTools select{width:100%;margin:6px 0}
-#benchTools summary{padding:12px 0;color:#71deff}
-#benchTools .pair{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:10px}
-#workshop #exitArmor{position:absolute;right:12px;top:10px;width:42px;justify-content:center;font-size:25px;background:#041329ee;border-radius:50%;z-index:3;margin:0}
-#armorTitle{pointer-events:none;position:absolute;left:16px;top:15px;font:12px monospace;letter-spacing:.16em;color:#8ceaff}
-@media(max-width:680px) and (orientation:portrait){#bench{grid-template-columns:1fr;grid-template-rows:54% 46%}#benchTools{border:0;border-top:1px solid #245171;padding:12px 16px}#benchTools h2{display:none}}
-@media(max-height:510px){#bench{grid-template-columns:1fr 226px}#benchTools{padding:10px}#benchTools h2{font-size:17px;margin-top:8px}}
-</style>
-<dialog id="workshop" aria-label="Armaduras holográficas">
-<button id="exitArmor" aria-label="Fechar armaduras">×</button>
-<div id="bench">
-<div id="projection"><canvas id="rig" aria-label="Armadura em 3D"></canvas><span id="armorTitle"></span></div>
-<div id="benchTools"><h2>Mark II</h2>
-<p id="armorInfo" role="status">Preparando holograma…</p>
-<div class="pair">
-<button id="splitKit">Desmontar</button><button id="innerKit">Interior</button>
-<button id="spinKit">Girar</button><button id="metalKit">Ver metal</button>
-<button id="lessKit" aria-label="Diminuir zoom">−</button><button id="moreKit" aria-label="Aumentar zoom">+</button>
-</div>
-<label>Inspecionar peça<select id="piece"></select></label>
-<button id="resetKit">Restaurar vista</button>
-</div></div>
-</dialog>
+
 <script type="importmap">{"imports":{"onnxruntime-web":"https://esm.sh/onnxruntime-web@1.18.0?bundle"}}</script>
 <script type="module">
 const byId=id=>document.getElementById(id);
@@ -695,7 +739,7 @@ function stop(){
 }
 function start(){
  if(active)return;
- active=true;document.body.classList.add('live');$('hud').hidden=false;mode();paint(performance.now());
+ active=true;document.body.classList.add('live');$('hud').hidden=false;mode();updateOperations();updateOpsWeather();paint(performance.now());
 }
 function show(title,message,talk=true,voiceText=message){
  start();stop();
@@ -714,6 +758,7 @@ voiced=!profile.muted;
 function refresh(){
  $('history').textContent=profile.turns.slice().reverse().map(t=>'Você · '+t.q+'\nJARVIS · '+t.a).join('\n\n')||'Sem conversas de IA.';
  $('place').textContent=profile.place?.label||'Escolha uma cidade para incluir o clima.';
+ if(active){updateOperations();updateOpsWeather()}
 }
 function save(){
  refresh();
@@ -761,12 +806,42 @@ function agenda(){
  return profile.tasks.length?'Na sua agenda, '+profile.tasks.slice(0,3).join('. ')+(profile.tasks.length>3?'. Mais '+(profile.tasks.length-3)+' tarefas.':'.'):'Sua agenda está livre.';
 }
 let forecast,fetching,prepared,preparing,warmSequence=0;
+function updateOperations(){
+ const {time,date}=day();
+ $('opsTime').textContent=time;
+ $('opsDate').textContent=date;
+ $('opsGreeting').textContent='À sua disposição, '+(profile.name||'senhor')+'.';
+ const n=profile.tasks.length,notes=profile.notes.length,turns=profile.turns.length;
+ $('opsTasks').textContent=n+(n===1?' tarefa':' tarefas');
+ $('opsNext').textContent=n?profile.tasks[0]:'Sua agenda está livre.';
+ $('opsNotes').textContent=notes+(notes===1?' nota':' notas');
+ $('opsHistory').textContent=turns+(turns===1?' conversa salva':' conversas salvas');
+ $('opsStatus').textContent='Pronto';
+ $('opsAi').textContent=access?'Servidor conectado':cloud?'IA externa conectada':profile.local?'IA local habilitada':'Comandos locais disponíveis';
+}
+let opsWeatherKey='',opsWeatherUntil=0,opsWeatherSeq=0;
+async function updateOpsWeather(){
+ const place=profile.place;
+ if(!place){$('opsTemp').textContent='—';$('opsCity').textContent='Escolha uma cidade';return}
+ const key=place.lat+','+place.lon;
+ if(opsWeatherKey===key&&Date.now()<opsWeatherUntil)return;
+ opsWeatherKey=key;opsWeatherUntil=Date.now()+10000;
+ const seq=++opsWeatherSeq;
+ $('opsTemp').textContent='—';
+ $('opsCity').textContent=place.name+' · consultando…';
+ const result=await weather(place);
+ if(seq!==opsWeatherSeq)return;
+ opsWeatherUntil=result.until;
+ $('opsTemp').textContent=result.temperature??'—';
+ $('opsCity').textContent=result.temperature?place.name+' · '+result.range:place.name+' · clima indisponível';
+}
+
 function weather(place){
  const key=place.lat+','+place.lon;
  if(forecast?.key===key&&Date.now()<forecast.until)return Promise.resolve(forecast);
  if(fetching?.key===key)return fetching.promise;
  const promise=(async()=>{
-  let line='Previsão indisponível no momento.',speech='Não consegui consultar a temperatura em '+place.name+' agora.',ttl=60000;
+  let line='Previsão indisponível no momento.',speech='Não consegui consultar a temperatura em '+place.name+' agora.',ttl=60000,temperature=null,range='';
   try{
    const url='https://api.open-meteo.com/v1/forecast?latitude='+place.lat+'&longitude='+place.lon+'&current=temperature_2m&daily=temperature_2m_min,temperature_2m_max&timezone=auto&forecast_days=1';
    const data=await (await fetch(url,{signal:AbortSignal.timeout(6500)})).json();
@@ -775,9 +850,10 @@ function weather(place){
    const [now,low,high]=temp.map(n=>n.toLocaleString('pt-BR',{maximumFractionDigits:1}));
    speech='Em '+place.name+', agora a temperatura é de '+now+' graus.';
    line=place.name+'   '+now+' °C\n↓ '+low+'°    ↑ '+high+'°   ·   Open-Meteo';
+   temperature=now+' °C';range='↓ '+low+'°  ↑ '+high+'°';
    ttl=600000;
   }catch{}
-  return {key,line,speech,until:Date.now()+ttl};
+  return {key,line,speech,temperature,range,until:Date.now()+ttl};
  })();
  fetching={key,promise};
  return promise.then(result=>{
@@ -832,7 +908,7 @@ function prepareOpening(){
 async function brief(){
  stop();
  const id=version,key=openingKey();
- if(active){$('card').hidden=true;$('mode').textContent=''}
+ if(active){$('card').hidden=true;$('mode').textContent='PREPARANDO RESUMO'}
  const item=readyOpening(key)?prepared:await prepareOpening();
  if(id!==version)return;
  if(openingKey()!==item.key)return brief();
@@ -1410,45 +1486,7 @@ $('exitFilm').onclick=()=>film.close();
 film.onclose=()=>{abortFilm();clearMovie();if(active){cancelAnimationFrame(frame);paint(performance.now())}};
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&renderTask){abortFilm();info.textContent='Gravação interrompida ao sair da tela. Toque em Criar vídeo para recomeçar.'}});
 
-const lab=$('workshop');
-let rig;
-function syncKit(){
- const state=(id,on)=>$(id).setAttribute('aria-pressed',!!on);
- state('splitKit',rig.mode===1);state('innerKit',rig.mode===2);state('spinKit',rig.spinning);
- $('splitKit').textContent=rig.mode===1?'Montar':'Desmontar';
- $('spinKit').textContent=rig.spinning?'Pausar':'Girar';
- $('metalKit').textContent=rig.surface?'Holograma':'Ver metal';
- $('armorTitle').textContent=rig.name.toUpperCase()+'  /  '+rig.pieces.length+' PEÇAS';
- $('armorInfo').textContent=rig.selected?.desc||'Arraste para girar. Use dois dedos para ampliar.';
- $('piece').selectedIndex=rig.pieces.indexOf(rig.selected?.name)+1;
-
-}
-function listPieces(){
- $('piece').replaceChildren(...['Armadura completa',...rig.pieces].map(n=>new Option(n)));
- syncKit();
-}
-async function openArmor(){
- stop();panel.close();start();$('card').hidden=true;cancelAnimationFrame(frame);
- if(!lab.open)lab.showModal();
- try{
-  if(!rig){
-   const {workshop}=await import('./armor.mjs');
-   if(!lab.open)return;
-   rig=workshop($('rig'));
-   const controls={splitKit:()=>rig.setMode(1),innerKit:()=>rig.setMode(2),spinKit:()=>rig.toggle(),metalKit:()=>rig.surfaceToggle(),lessKit:()=>rig.zoom(.8),moreKit:()=>rig.zoom(1.25),resetKit:()=>rig.reset()};
-   for(const [id,action] of Object.entries(controls))$(id).onclick=()=>{action();listPieces()};
-   $('piece').onchange=()=>{rig.pick($('piece').selectedIndex-1);syncKit()};
-   $('rig').addEventListener('pointerup',syncKit);
-
-  }
-  listPieces();rig.start();
- }catch{$('armorInfo').textContent='Falha ao carregar as armaduras. Feche e tente novamente.'}
-}
-$('exitArmor').onclick=()=>lab.close();
-lab.onclose=()=>{rig?.stop();if(active){cancelAnimationFrame(frame);paint(performance.now())}};
-
 $('launchFilm').onclick=()=>openFilm();
-$('launchArmor').onclick=openArmor;
 $('callName').value=profile.name;
 $('callName').oninput=e=>{profile.name=e.target.value.trim().slice(0,32);save()};
 function run(raw){
@@ -1458,7 +1496,7 @@ function run(raw){
  if(/^(?:(?:abre|abrir|abra|mostrar|mostre) (?:as )?)?configuracoes$/.test(q)){
   $('card').hidden=true;panel.showModal();return;
  }
- if(/^(?:vamos )?(?:fabricar|criar|montar) (?:uma |as )?armaduras?$/.test(q))return openArmor();
+ if(/^(?:vamos )?(?:fabricar|criar|montar) (?:uma |as )?armaduras?$/.test(q))return show('JARVIS','O fabricador foi removido da interface.',false);
  if(/^vamos criar videos?$/.test(q))return openFilm();
  if(/^(?:(?:cria|crie|criar|faz|faca|fazer|gera|gere|gerar|monte|monta|produza)\s+(?:um |o )?)?video\b/.test(q)||/^transform[ae].*em (um )?video/.test(q)){
   const explicit=raw.match(/v[ií]deo\s*[:—-]\s*(.+)/is);
@@ -1542,9 +1580,14 @@ $('testVoice').onclick=()=>{
  show('TESTE DE VOZ','Olá, senhor. Sou o Jarvis. Tudo pronto por aqui. O que vamos fazer hoje?');
 };
 $('enter').onclick=brief;
+$('opsClock').onclick=()=>run('hora');
+$('opsWeather').onclick=()=>run('clima');
+$('opsAgenda').onclick=()=>run('minha agenda');
+$('opsMemory').onclick=()=>run('minhas memórias');
+$('opsSettings').onclick=$('opsSystem').onclick=()=>run('configurações');
 $('back').onclick=()=>{stop();return vault.lock()};
 $('card').onclick=()=>{stop();$('card').hidden=true};
-$('help').onclick=()=>show('COMANDOS','Diga “Jarvis, abre as configurações”, “vamos criar vídeos” ou “vamos fabricar armaduras”.',false);
+$('help').onclick=()=>show('COMANDOS','Diga “Jarvis, abre as configurações”, “minha agenda”, “minhas memórias” ou “vamos criar vídeos”.',false);
 $('type').onclick=()=>{stop();$('typing').showModal();$('typed').focus()};
 $('dismiss').onclick=()=>$('typing').close();
 $('close').onclick=()=>panel.close();
@@ -1566,11 +1609,12 @@ $('command').onsubmit=e=>{
  }else run(text);
  e.target.reset();
 };
-if(vault.autoStart)brief();
+if(vault.autoStart){start();brief()}
 else prepareOpening();
 if(window.setInterval){
  const refreshWelcome=()=>{if(!document.hidden&&!active&&!panel.open)prepareOpening()};
  window.setInterval(refreshWelcome,30000);
+ window.setInterval(()=>{if(active&&!document.hidden){updateOperations();updateOpsWeather()}},5000);
  document.addEventListener('visibilitychange',refreshWelcome);
 }
 }

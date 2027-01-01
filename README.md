@@ -8,6 +8,10 @@ Na tela de abertura, digite o código `00` para entrar no JARVIS. É um bloqueio
 
 Por privacidade, escolha a cidade no aparelho. Apenas o nome pesquisado e as coordenadas da cidade são usados para a busca e previsão. A agenda é uma lista de tarefas própria, sem sincronização com outros calendários.
 
+## Central de Operações
+
+Após o acesso, a central mostra o relógio do aparelho, clima da cidade configurada, agenda, memórias e estado da IA. Toque em um cartão para consultar os dados ou abrir as configurações. O núcleo holográfico continua reagindo à voz; o fabricador foi removido da interface.
+
 ## Vídeos
 
 Diga **Jarvis, vamos criar vídeos** para abrir o estúdio. Revise ou cole a história e toque em **Criar vídeo**. Aguarde com a página visível e baixe o resultado antes de fechar.
