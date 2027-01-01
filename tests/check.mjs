@@ -16,13 +16,13 @@ const loginScript=html.split('<script type="module">')[1].split('</script>')[0]
  .replace(/const voiceGate=.*?;/,'const voiceGate='+await fixture('teste curto',testPass)+';');
 const storage=new Map();
 const noop=()=>{};
-function app(puter,locked=false,SpeechRecognition){
+function app(puter,locked=false,SpeechRecognition,search=""){
  const ctx=new Proxy({createLinearGradient:()=>({addColorStop:noop}),measureText:t=>({width:t.length*35}),createRadialGradient:()=>({addColorStop:noop})},{get:(o,k)=>o[k]||noop});
  const el=()=>({dataset:{},style:{},value:'',getContext:()=>ctx,close:noop,setAttribute:noop,click(){this.onclick()}});
  const nodes={};
  for(const [,id] of html.matchAll(/ id="?([a-zA-Z]+)[" >]/g))nodes[id]=el();
  const document={addEventListener:noop,getElementById:id=>nodes[id],body:{classList:{add:noop,remove:noop}},querySelectorAll:()=>[],querySelector:el};
- const env=vm.createContext({document,location:{hostname:'test.github.io'},window:{puter,SpeechRecognition},matchMedia:()=>({matches:false}),requestAnimationFrame:noop,cancelAnimationFrame:noop,
+ const env=vm.createContext({document,location:{hostname:'test.github.io',search},window:{puter,SpeechRecognition},matchMedia:()=>({matches:false}),requestAnimationFrame:noop,cancelAnimationFrame:noop,
   localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},performance,confirm:()=>true,AbortSignal,AbortController,setTimeout,clearTimeout,
   fetch:async()=>({json:async()=>({current:{temperature_2m:22},daily:{temperature_2m_min:[14],temperature_2m_max:[24]}})})});
  const run=code=>vm.runInContext(code,env);
@@ -288,6 +288,26 @@ assert(afterReset.nodes.mic.onclick);
 assert.equal(afterReset.nodes.repeat.hidden,true);
 assert.equal(afterReset.nodes.opsNotes.textContent,'0 notas');
 console.log('OK: confirmed local reset and immediate sign-in with 00');
+storage.set('jarvis.vault.v1','corrupted-old-record');
+storage.set('edith.personal.v1',JSON.stringify({notes:['old legacy note']}));
+const directReset=app(null,true,undefined,'?reiniciar=1');
+assert.match(directReset.nodes.authorize.textContent,/apagar perfil/);
+await login(directReset,'99');
+assert.equal(storage.get('jarvis.vault.v1'),'corrupted-old-record');
+directReset.env.confirm=()=>false;
+await login(directReset,'00');
+assert.equal(storage.get('jarvis.vault.v1'),'corrupted-old-record');
+directReset.env.confirm=()=>true;
+await login(directReset,'00');
+assert(directReset.nodes.mic.onclick);
+assert.equal(directReset.nodes.repeat.hidden,true);
+assert.equal(directReset.nodes.opsNotes.textContent,'0 notas');
+assert(!storage.has('edith.personal.v1'));
+const freshFromReset=app(null,true);
+await login(freshFromReset,'00');
+assert(freshFromReset.nodes.mic.onclick);
+assert.equal(freshFromReset.nodes.repeat.hidden,true);
+console.log('OK: explicit reset URL works without old password, including corrupted previous record');
 
 let recognition;
 class MockRecognition{

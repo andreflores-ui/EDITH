@@ -318,6 +318,7 @@ const store='jarvis.vault.v1',legacy='edith.personal.v1';
 const enc=new TextEncoder(),bytes=a=>new Uint8Array(a);
 const random=n=>crypto.getRandomValues(bytes(n));
 const typedAccess='00';
+const resetRequested=/(?:^|[?&])reiniciar=1(?:&|$)/.test(location.search||'');
 const voiceGate={"salt":[178,245,224,86,81,242,146,66,57,75,117,233,156,171,21,221],"iv":[173,226,225,92,229,148,155,53,16,248,25,8],"data":[101,34,212,220,77,39,251,18,144,26,99,208,69,234,178,246,217,253,195,1,213,92,220,176,171,26,136,88,38,127,116,11,132,25,225,247,89,185]};
 async function openRecord(key,record){
  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(record.iv)},key,bytes(record.data));
@@ -329,8 +330,8 @@ try{
  if(!crypto.subtle)throw Error();
  byId('security').textContent='ACESSO RESTRITO';
  pw.placeholder='Código de acesso';
- submit.textContent='Desbloquear';
- notice.textContent='';
+ submit.textContent=resetRequested?'Entrar e apagar perfil antigo':'Desbloquear';
+ notice.textContent=resetRequested?'Digite 00 para apagar apenas os dados antigos deste aparelho. As funções do JARVIS permanecem.':'';
  submit.disabled=false;
 }catch{notice.textContent='Use HTTPS e permita o armazenamento neste navegador.'}
 async function derive(secret,salt){
@@ -369,7 +370,8 @@ byId('stopGate').onclick=()=>{
  notice.textContent='Conferindo a frase…';
  try{return listener.stop()}catch{endListen();notice.textContent='Tente novamente.'}
 };
-talk.hidden=!Recognition;
+talk.hidden=resetRequested||!Recognition;
+if(resetRequested)hint.hidden=true;
 if(!Recognition)hint.textContent='Voz indisponível neste navegador. Use o teclado.';
 talk.onclick=()=>{
  if(busy||submit.disabled||!Recognition)return;
@@ -405,7 +407,12 @@ addEventListener('pagehide',()=>{endListen();pendingSecret='';document.body.styl
 gate.onsubmit=e=>{
  e.preventDefault();
  if(listener)endListen();
- return verify(pendingSecret||pw.value.trim(),false);
+ const secret=pendingSecret||pw.value.trim();
+ if(resetRequested&&secret===typedAccess){
+  if(!confirm('Apagar permanentemente o perfil antigo deste aparelho e entrar com 00?')){notice.textContent='Nenhum dado foi apagado.';return}
+  return verify(secret,false,true);
+ }
+ return verify(secret,false);
 };
 resetOld.onclick=()=>{
  if(busy||!pendingSecret||resetOld.hidden)return;
@@ -429,7 +436,7 @@ async function verify(secret,spoken,resetProfile=false){
   }else if(secret!==typedAccess){
    throw Object.assign(new Error('Código inválido'),{name:'OperationError'});
   }
-  const record=snapshot===null?null:JSON.parse(snapshot);
+  const record=resetProfile||snapshot===null?null:JSON.parse(snapshot);
   let migrate=Boolean(record&&(resetProfile||record.format!==3)),text;
   if(record&&!migrate){
    try{text=await openRecord(await derive(secret,bytes(record.salt)),record)}
@@ -451,7 +458,7 @@ async function verify(secret,spoken,resetProfile=false){
    text=resetProfile?'{}':migrate?await openRecord(await derive(repeat.value,bytes(record.salt)),record):(localStorage.getItem(legacy)??'{}');
    JSON.parse(text);
    const next=await seal(key,salt,text);
-   if(!migrate&&(localStorage.getItem(legacy)??'{}')!==text)throw Error();
+   if(!migrate&&!resetProfile&&(localStorage.getItem(legacy)??'{}')!==text)throw Error();
    commit(next);
    if(resetProfile||!migrate)localStorage.removeItem(legacy);
   }
@@ -475,6 +482,7 @@ async function verify(secret,spoken,resetProfile=false){
   return;
  }
  pendingSecret="";gate.reset();gate.remove();
+ if(resetRequested&&window.history)window.history.replaceState(null,"",location.pathname);
  document.body.classList.remove('locked');
  document.querySelector('header em').textContent='ONLINE';
  boot(vault);
