@@ -24,12 +24,13 @@ export default async function chat(req,res){
     input.some((m,i)=>!(i===0&&m?.role==='system'||['user','assistant'].includes(m?.role))||
     typeof m.content!=='string'||!m.content.trim()||m.content.length>3200))return fail(400,'invalid');
  const messages=input.map(({role,content})=>({role,content}));
+ const sheet=req.body?.purpose==='spreadsheet';
  for(const p of services){
   if(cooldown.get(p.id)>Date.now())continue;
   try{
-   const r=await fetch(p.url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(11000),
+   const r=await fetch(p.url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(sheet?28000:11000),
     headers:{'Content-Type':'application/json',Authorization:'Bearer '+p.key},
-    body:JSON.stringify({...p.config,messages})});
+    body:JSON.stringify({...p.config,...(sheet?(p.id==='Groq'?{max_completion_tokens:6000}:{max_tokens:6000}):{}),messages})});
    if(r.status===429||r.status===402||r.status>=500||[401,404,408].includes(r.status)){
     const hint=r.headers.get('retry-after');
     const wait=hint&&/^\d+$/.test(hint)?Number(hint)*1000:Date.parse(hint)-Date.now();
@@ -40,7 +41,7 @@ export default async function chat(req,res){
    const data=await r.json(),choice=data.choices?.[0];
    if(choice?.finish_reason==='content_filter'||choice?.message?.refusal)return fail(422,'refused');
    const content=choice?.message?.content;
-   if(typeof content==='string'&&content.trim())return res.json({provider:p.id,answer:content.trim().slice(0,2400)});
+   if(typeof content==='string'&&content.trim())return res.json({provider:p.id,answer:content.trim().slice(0,sheet?32000:2400)});
   }catch{cooldown.set(p.id,Date.now()+30000)}
  }
  return fail(503,'busy');

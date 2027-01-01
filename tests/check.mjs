@@ -543,3 +543,17 @@ await sheetApp.run("run('crie uma planilha de viagens internacionais')");
 assert.equal(downloaded.length,2);
 assert.match(sheetApp.nodes.sheetStatus.textContent,/Conecte uma IA/);
 console.log('OK: automatic command-to-XLSX, customized AI data, embedded chart, automatic download, offline template and honest unavailable status');
+const repaired=app(),repairCalls=[];
+repaired.env.window.puter={auth:{isSignedIn:()=>true},ai:{
+ listModels:async()=>[{id:'first:free'},{id:'second:free'}],
+ chat:async(m,opts)=>{repairCalls.push(opts.model);return {message:{content:opts.model==='first:free'?'invalid JSON':JSON.stringify({title:'Controle',sheets:[{name:'Dados',rows:[['Item','Valor'],['A',10]]},{name:'Resumo',rows:[['Total','Valor'],['Total',"=SUM('Dados'!B2:B2)"]]}]})}}}
+}};
+repaired.env.sheetEngine=sheetEngine;
+repaired.run('cloud=true;voiced=false');
+await repaired.run('external([{role:"user",content:"planilha"}],version,false,()=>{},6000,text=>sheetEngine.parseWorkbookResponse(text))');
+assert.deepEqual(repairCalls,['first:free','second:free']);
+assert.equal(repaired.run('lastSuccessful.sheet'),'second:free');
+assert.equal(repaired.run('lastSuccessful.text'),null);
+const zeroModels=repaired.run('freeModels([{id:"zero",puterId:"provider:provider/zero",input_cost_key:"input",output_cost_key:"output",costs:{tokens:1000,input:0,output:0}},{id:"unknown",puterId:"provider:provider/unknown",costs:{}},{id:"bad",puterId:"provider:provider/bad",input_cost_key:"input",output_cost_key:"output",costs:{input:0,output:0,cache:1}}])');
+assert.deepEqual(Array.from(zeroModels),['provider:provider/zero']);
+console.log('OK: retry on invalid workbook, separate sheet model preference, explicit zero pricing only');

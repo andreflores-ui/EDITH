@@ -24,3 +24,14 @@ for(const type of ['bar','line','pie']){
 }
 assert.equal(parseWorkbookResponse('{"rows":[["A","B"],["a",2]],"chart":{"category":99,"series":[1]}}').chart,null);
 console.log('OK: bar, line and pie charts, chart range excludes totals, currency formatting and invalid chart validation');
+const {localWorkbook}=await import('../spreadsheet.mjs');
+for(const [kind,q] of [['budget','controle mensal janeiro receita de 4000 despesa de 2000'],['grades','29 alunos com 4 notas'],['stock','40 produtos'],['sales','30 vendas']]){
+ const p=localWorkbook(kind,q);
+ const verified=parseWorkbookResponse(JSON.stringify(p),q);
+ assert.equal(verified.sheets.length,2);
+ writeFileSync('/tmp/jarvis-'+kind+'-v3.xlsx',makeXlsx(p.rows,p));
+ if(kind==='grades'){assert.equal(p.rows.length,30);assert.match(p.rows[1][5],/AVERAGE\(B2:E2\)/)}
+ if(kind==='budget'){assert.equal(p.sheets[1].rows[1][4],'4000');assert.match(p.rows[1][1],/SUMIF\('Lançamentos'!/)}
+}
+assert.throws(()=>parseWorkbookResponse(JSON.stringify({sheets:[{name:'Teste',rows:[['A','B'],['x',"=SUM('Inexistente'!A1)"]]}]})));
+console.log('OK: multi-sheet local builders, user-specified row counts, recognized amounts, cross-sheet references and validation');
