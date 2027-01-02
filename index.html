@@ -244,10 +244,10 @@ body:has(dialog[open]) .coreRing{animation-play-state:paused}
 <button id="toggle"></button></details>
 <details name="settings"><summary>Inteligência artificial</summary>
 <p id="aiState" role="status">Comandos locais disponíveis</p>
-<label>Modelo local<select id="localModel" style="width:100%;padding:10px;background:#06172d;color:white;border:1px solid #265680;border-radius:9px"><option value="lite">SmolLM2 360M · básico e leve (~365 MB)</option><option value="1B">Llama 3.2 1B · intermediário (~1,7 GB)</option><option value="3B">Llama 3.2 3B · avançado (~3,4 GB de pesos)</option></select></label>
-<label>Modo de execução<select id="localDevice"><option value="auto">Automático (GPU ou CPU)</option><option value="wasm">CPU · compatibilidade</option><option value="webgpu">GPU · desempenho (se suportado)</option></select></label>
+<p id="desktopInfo" hidden role="status"></p><button id="desktopTest" hidden>Testar Llama integrado</button><div id="browserLocal"><label>Modelo local<select id="localModel" style="width:100%;padding:10px;background:#06172d;color:white;border:1px solid #265680;border-radius:9px"><option value="lite">SmolLM2 360M · básico e leve (~365 MB)</option><option value="1B">Llama 3.2 1B · intermediário (~1,7 GB)</option><option value="3B">Llama 3.2 3B · avançado (~3,4 GB de pesos)</option></select></label>
+<label>Modo de execução<select id="localDevice" style="width:100%;padding:10px;background:#06172d;color:white;border:1px solid #265680;border-radius:9px"><option value="auto">Automático (GPU ou CPU)</option><option value="wasm">CPU · compatibilidade</option><option value="webgpu">GPU · desempenho (se suportado)</option></select></label>
 <button id="install">Ativar IA no aparelho</button><button id="reuseLocal">Reutilizar modelo baixado (sem baixar pesos)</button><button id="storageLocal">Ver armazenamento do site</button><p id="localStorageInfo" role="status"></p><p id="localDetail" role="status"></p><button id="cancelLocal" hidden style="display:none">Cancelar download</button><progress id="localProgress" hidden max="100" style="width:100%"></progress>
-<p>A opção básica baixa cerca de 365 MB de pesos, além dos arquivos de execução; tem limitações em português. O modelo 3B usa cerca de 3,4 GB de disco, além de memória RAM para executar. Em notebooks com pouca RAM, ele pode não funcionar. Use Wi-Fi. Se já baixou os pesos, use Reutilizar modelo baixado. A IA local pode errar e não pesquisa na internet; cálculos simples e modelos de planilhas funcionam sem instalar nada.</p>
+<p>A opção básica baixa cerca de 365 MB de pesos, além dos arquivos de execução; tem limitações em português. O modelo 3B usa cerca de 3,4 GB de disco, além de memória RAM para executar. Em notebooks com pouca RAM, ele pode não funcionar. Use Wi-Fi. Se já baixou os pesos, use Reutilizar modelo baixado. A IA local pode errar e não pesquisa na internet; cálculos simples e modelos de planilhas funcionam sem instalar nada.</p></div>
 
 <p>Somente modelos gratuitos. Ao conectar, as perguntas, o nome, até 12 memórias e 6 trocas recentes poderão ser enviados ao Puter e aos modelos selecionados. Use uma conta autorizada. Não informe chaves nem dados de pagamento.</p>
 <button id="online">Conectar IA externa</button>
@@ -487,6 +487,7 @@ async function verify(secret,resetProfile=false){
 function boot(vault){
 'use strict';
 const $=id=>document.getElementById(id), panel=$('panel');
+const desktopMode=location.hostname==='127.0.0.1'&&location.port==='17892';
 const synth=window.speechSynthesis, Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
 let active=false, speaking=false, listening=null, thinking=false, voicePreparing=false, voiced=true, frame, version=0;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -595,6 +596,7 @@ function nativeVoice(){
 }
 function preferredVoice(){
  const v=nativeVoice();
+ if(desktopMode&&profile.voiceMode!=='local')return v||synth?.getVoices().find(x=>/^pt[-_]BR$/i.test(x.lang));
  return profile.voiceMode!=='local'&&v&&/natural|premium|enhanced|neural|aprimorada|melhorada/i.test(v.name)?v:null;
 }
 function reveal(id){
@@ -851,7 +853,7 @@ function updateOperations(){
  $('opsNotes').textContent=notes+(notes===1?' nota':' notas');
  $('opsHistory').textContent=turns+(turns===1?' conversa salva':' conversas salvas');
  $('opsStatus').textContent='Pronto';
- $('opsAi').textContent=!externalChecked?'Verificando IA externa…':access?'Servidor conectado':routerKey?(routerHealth==='ok'?'OpenRouter respondendo':routerHealth==='failed'?'OpenRouter indisponível':'OpenRouter autorizado · não testado'):cloud?(cloudHealth==='ok'?'Puter respondendo':cloudHealth==='failed'?'Puter indisponível':'Puter autorizado · não testado'):profile.local?'IA local habilitada':'Comandos locais disponíveis';
+ $('opsAi').textContent=!externalChecked?'Verificando IA externa…':desktopMode?'Llama 3.2 1B integrado':access?'Servidor conectado':routerKey?(routerHealth==='ok'?'OpenRouter respondendo':routerHealth==='failed'?'OpenRouter indisponível':'OpenRouter autorizado · não testado'):cloud?(cloudHealth==='ok'?'Puter respondendo':cloudHealth==='failed'?'Puter indisponível':'Puter autorizado · não testado'):profile.local?'IA local habilitada':'Comandos locais disponíveis';
 }
 let opsWeatherKey='',opsWeatherUntil=0,opsWeatherSeq=0;
 async function updateOpsWeather(){
@@ -896,6 +898,7 @@ function weather(place){
  });
 }
 function externalGreeting(){
+ if(desktopMode)return 'A IA local Llama está integrada. '+(!routerKey&&!cloud?'A IA externa não está conectada.':'Há uma IA externa autorizada para recursos opcionais.');
  if(access)return 'A IA externa está conectada pelo servidor.';
  if(routerKey)return routerHealth==='ok'?'A IA externa está respondendo pelo OpenRouter.':routerHealth==='failed'?'O OpenRouter está indisponível.':'O OpenRouter está autorizado, mas ainda não foi testado.';
  if(cloud)return cloudHealth==='ok'?'A IA externa está conectada pelo Puter.':cloudHealth==='failed'?'O Puter está indisponível.':'A sessão do Puter está autorizada, mas a resposta ainda não foi verificada.';
@@ -1059,10 +1062,30 @@ $('storageLocal').onclick=async()=>{
  }catch{$('localStorageInfo').textContent='O navegador não disponibilizou a estimativa de armazenamento.'}
 };
 function syncAI(){
+ if(desktopMode){$('aiState').textContent='IA integrada • Llama 3.2 1B';return}
  $('install').textContent=profile.local?'Desativar IA do aparelho':'Ativar IA no aparelho';
  $('aiState').textContent=profile.local?'IA local habilitada • '+localName():'Comandos locais disponíveis';
 }
 syncAI();
+$('browserLocal').hidden=desktopMode;
+$('desktopInfo').hidden=!desktopMode;$('desktopTest').hidden=!desktopMode;
+if(desktopMode)$('desktopInfo').textContent='O modelo usa o armazenamento permanente do Ollama, não o cache do Chrome. Texto e planilhas são processados neste aparelho.';
+async function desktopChat(messages,purpose='chat'){
+ const ctrl=aborter=new AbortController(),timer=setTimeout(()=>ctrl.abort(),purpose==='spreadsheet'?240000:120000);
+ try{
+  const response=await fetch('/api/desktop/chat',{method:'POST',headers:{'Content-Type':'application/json','X-Jarvis-Local':'1'},body:JSON.stringify({messages,purpose}),signal:ctrl.signal});
+  const result=await response.json();
+  if(!response.ok)throw Error(result.error||'O serviço local não respondeu.');
+  return {provider:'Llama 3.2 1B · aparelho',answer:result.answer};
+ }catch(e){throw Error(e.name==='AbortError'?'A IA local demorou demais ou a consulta foi cancelada.':e.message||'Abra o JARVIS pelo iniciador do Windows.')}
+ finally{clearTimeout(timer);if(aborter===ctrl)aborter=null}
+}
+$('desktopTest').onclick=async()=>{
+ stop();const id=version;$('desktopTest').disabled=true;$('desktopInfo').textContent='Testando Llama 3.2 1B…';
+ try{const r=await desktopChat([{role:'user',content:'Responda somente OK.'}]);if(id===version)$('desktopInfo').textContent=r.answer?'Teste concluído: Llama respondeu.':'O modelo não respondeu.'}
+ catch(e){if(id===version)$('desktopInfo').textContent=e.message}
+ finally{$('desktopTest').disabled=false}
+};
 async function remote(body,secret){
  const ctrl=aborter=new AbortController(),timer=setTimeout(()=>ctrl.abort(),body.purpose==='spreadsheet'?65000:27000);
  try{
@@ -1177,7 +1200,7 @@ $('routerConnect').onclick=async()=>{
   location.assign(url);
  }catch{$('routerInfo').textContent='Não consegui iniciar a autorização. Verifique se o navegador permite armazenamento nesta aba.'}
 };
-const restoring=Promise.all([reconnect(),restoreRouter()]).finally(()=>{externalChecked=true;if(active)updateOperations()});
+const restoring=Promise.all([desktopMode?Promise.resolve():reconnect(),restoreRouter()]).finally(()=>{externalChecked=true;if(active)updateOperations()});
 function cloudState(on,info){
  cloud=on;cloudHealth='unknown';
  $('online').textContent=on?'Desconectar IA externa':'Conectar IA externa';
@@ -1352,7 +1375,7 @@ $('testRouter').onclick=async()=>{
  }catch(e){if(id===version){routerHealth='failed';$('routerInfo').textContent=e.name==='AbortError'?'OpenRouter não respondeu no prazo.':e.message||'OpenRouter indisponível.'}}
  finally{clearTimeout(timer);if(externalAbort===ctrl)externalAbort=null;btn.disabled=false;if(id===version&&active)updateOperations()}
 };
-$('server').hidden=location.hostname.endsWith('.github.io');
+$('server').hidden=desktopMode||location.hostname.endsWith('.github.io');
 
 const attached=[],picker=$('imagePicker'),tray=$('attachments'),feedback=$('attachmentInfo');
 let imageBatch=0,preparingImage=false;
@@ -1467,10 +1490,14 @@ async function ask(q){
  const id=version,context=messages(q);
  thinking=true;mode();
  if(!hasCloud()&&!access&&$('online').disabled){$('mode').textContent='CONECTANDO';await restoring;if(id!==version)return}
- if(!hasCloud()&&!access&&!profile.local)return show('CONVERSA','Diga “configurações”, abra Inteligência artificial e toque em “Conectar IA externa” ou “Ativar IA no aparelho”. Já posso guardar memórias, ler a agenda e dar o resumo do dia.',false);
+ if(!desktopMode&&!hasCloud()&&!access&&!profile.local)return show('CONVERSA','Diga “configurações”, abra Inteligência artificial e toque em “Conectar IA externa” ou “Ativar IA no aparelho”. Já posso guardar memórias, ler a agenda e dar o resumo do dia.',false);
  $('mode').textContent='PENSANDO';$('card').hidden=true;
  let result;
- if(hasCloud()){
+ if(desktopMode){
+  $('mode').textContent='LLAMA LOCAL';
+  try{result=await desktopChat(context)}catch(e){result={error:e.message}}
+  if(id!==version)return;
+ }else if(hasCloud()){
   let lastPaint=0;
   result=await external(context,id,false,partial=>{
    if(id!==version||Date.now()-lastPaint<70)return;lastPaint=Date.now();
@@ -1484,7 +1511,7 @@ async function ask(q){
   if(id!==version)return;
   if(result?.refused)return show('JARVIS','Não consegui atender a esse pedido. Tente reformular.',false);
  }
- if(!result?.answer&&profile.local){
+ if(!desktopMode&&!result?.answer&&profile.local){
   const failure=result?.error;
   $('mode').textContent='IA LOCAL';
   try{result={...await local(context),provider:localName()+' local'}}catch(e){result={error:(failure?failure+' ':'')+(e.message||'A IA local também não respondeu.')}}
@@ -1556,9 +1583,10 @@ async function composePost(){
  info.textContent='Criando publicação…';$('compose').disabled=true;
  let result;
  try{
-  if(hasCloud())result=await external(input,id);
+  if(desktopMode)result=await desktopChat(input);
+  else if(hasCloud())result=await external(input,id);
   else if(access)result=await remote({messages:input},access);
-  if(!result?.answer&&!result?.refused&&profile.local&&seq===draftID)result=await local(input);
+  if(!desktopMode&&!result?.answer&&!result?.refused&&profile.local&&seq===draftID)result=await local(input);
  }catch{}
  if(seq!==draftID)return;
  $('compose').disabled=false;mode();
@@ -1861,11 +1889,12 @@ async function generateWorkbook(prompt,automatic=false){
   if(id!==version)return;
   let plan,failure='';
   const input=[{role:'system',content:'Você é especialista em Excel. Responda SOMENTE JSON válido: {"title":"Nome do arquivo","sheets":[{"name":"Resumo","rows":[["Categoria","Valor (R$)"],["Exemplo",10]],"chart":{"type":"bar","category":0,"series":[1],"title":"Título","endRow":2}}]}. Crie um arquivo COMPLETO, com 1 a 6 abas conforme a complexidade do pedido (por exemplo, Resumo e Lançamentos para controle financeiro; notas e resumo para escola). Use cabeçalhos claros, unidades, linhas suficientes e dados informados pelo usuário. Dados ausentes ficam vazios; não invente dados reais. Use fórmulas Excel em inglês para cálculos, incluindo SUM, AVERAGE, COUNT, COUNTA, IF, IFERROR, SUMIF, SUMIFS, COUNTIF, SUMPRODUCT, ROUND, MIN, MAX, AND, OR, aritmética; use referências a abas existentes como \'Dados\'!B2:B20. Separe os argumentos com vírgula. Para tabelas grandes, use até 100 linhas por aba. Formate moeda através de R$ no cabeçalho e percentual através de % e números fracionários. Gráficos úteis ou pedidos devem ter categoria e séries de índices de coluna começando em zero, endRow é última linha de dados sem total; type bar, line ou pie. Caso não faça sentido, chart:null. Valide os números, fórmulas, nomes de abas e totais. Não use links externos, Markdown ou comentários.'},{role:'user',content:prompt}];
-  if(hasCloud()||access||profile.local&&!engine.localWorkbook?.(kind,prompt)){
+  if(desktopMode||hasCloud()||access||profile.local&&!engine.localWorkbook?.(kind,prompt)){
    $('sheetStatus').textContent='A IA está organizando dados, fórmulas e gráficos…';
    try{
     let result;
-    if(hasCloud())result=await external(input,id,false,()=>{},6000,text=>engine.parseWorkbookResponse(text,prompt));
+    if(desktopMode)result=await desktopChat(input,'spreadsheet');
+    else if(hasCloud())result=await external(input,id,false,()=>{},6000,text=>engine.parseWorkbookResponse(text,prompt));
     else if(access)result=await remote({messages:input,purpose:"spreadsheet"},access);
     else if(profile.local)result=await local(input);
     if(id!==version)return;

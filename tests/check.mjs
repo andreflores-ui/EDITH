@@ -15,13 +15,13 @@ async function fixture(password,plain){
 const loginScript=html.split('<script type="module">')[1].split('</script>')[0];
 const storage=new Map();
 const noop=()=>{};
-function app(puter,locked=false,SpeechRecognition,search=""){
+function app(puter,locked=false,SpeechRecognition,search="",desktop=false){
  const ctx=new Proxy({createLinearGradient:()=>({addColorStop:noop}),measureText:t=>({width:t.length*35}),createRadialGradient:()=>({addColorStop:noop})},{get:(o,k)=>o[k]||noop});
  const el=()=>({dataset:{},style:{},value:'',getContext:()=>ctx,close:noop,setAttribute:noop,click(){this.onclick()}});
  const nodes={};
  for(const [,id] of html.matchAll(/ id="?([a-zA-Z]+)[" >]/g))nodes[id]=el();
  const document={addEventListener:noop,getElementById:id=>nodes[id],body:{classList:{add:noop,remove:noop}},querySelectorAll:()=>[],querySelector:el};
- const env=vm.createContext({document,location:{hostname:'test.github.io',search},window:{puter,SpeechRecognition},matchMedia:()=>({matches:false}),requestAnimationFrame:noop,cancelAnimationFrame:noop,
+ const env=vm.createContext({document,location:{hostname:desktop?'127.0.0.1':'test.github.io',port:desktop?'17892':'',search},window:{puter,SpeechRecognition},matchMedia:()=>({matches:false}),requestAnimationFrame:noop,cancelAnimationFrame:noop,
   localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},performance,confirm:()=>true,AbortSignal,AbortController,setTimeout,clearTimeout,
   fetch:async()=>({json:async()=>({current:{temperature_2m:22},daily:{temperature_2m_min:[14],temperature_2m_max:[24]}})})});
  const run=code=>vm.runInContext(code,env);
@@ -653,3 +653,23 @@ assert.match(reuse.nodes.aiState.textContent,/Nenhum novo peso/);
 assert.match(reuse.nodes.localDetail.textContent,/not found locally/);
 assert.equal(reuse.run('profile.local'),false);
 console.log('OK: explicit cache-only retry, storage-safe failure and CPU preference');
+
+const desktop=app(null,false,undefined,'',true);
+let desktopCalls=0;
+desktop.env.fetch=async(url,options)=>{
+ if(url==='/api/desktop/chat'){
+  desktopCalls++;assert.equal(options.headers['X-Jarvis-Local'],'1');
+  return {ok:true,json:async()=>({answer:'Resposta local pelo Ollama'})};
+ }
+ return {json:async()=>({current:{temperature_2m:22},daily:{temperature_2m_min:[14],temperature_2m_max:[24]}})};
+};
+desktop.run("profile.local=false;voiced=false;cloud=true;routerKey='test';");
+await desktop.run("ask('Conte uma curiosidade')");
+assert.equal(desktopCalls,1);
+assert.equal(desktop.nodes.answer.textContent,'Resposta local pelo Ollama');
+assert.match(desktop.nodes.topic.textContent,/Llama 3.2 1B/);
+assert.equal(desktop.nodes.browserLocal.hidden,true);
+assert.equal(desktop.nodes.desktopTest.hidden,false);
+assert.match(desktop.run('externalGreeting()'),/Llama/);
+assert.equal(app().nodes.desktopTest.hidden,true);
+console.log('OK: desktop uses integrated model automatically, even with cloud authorization; public site stays unchanged');

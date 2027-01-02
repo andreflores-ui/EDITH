@@ -1,0 +1,30 @@
+JARVIS DESKTOP - LLAMA 3.2 1B
+
+1. Extraia TODOS os arquivos deste ZIP para uma pasta no computador.
+2. Abra INICIAR JARVIS.bat.
+3. Na primeira vez, o iniciador procura o Ollama. Se estiver ausente,
+   oferece o instalador oficial e verifica a assinatura do arquivo.
+   Também prepara o Node.js oficial com verificacao SHA-256.
+4. Se o modelo Llama 3.2 1B nao estiver instalado, confirme o
+   download inicial (cerca de 1,3 GB de pesos; os programas tambem
+   precisam de espaco). Nao e necessario conta ou API.
+5. O JARVIS abre uma janela do Chrome. Use o codigo 00.
+6. Na proxima vez, abra o mesmo iniciador. Os pesos ficam na pasta
+   de modelos do Ollama, normalmente %USERPROFILE%\.ollama\models,
+   separados do cache de sites. Nao precisa baixa-los de novo.
+
+Ollama e o modelo nao estao fisicamente incluidos no ZIP: os arquivos
+grandes sao obtidos uma vez de suas fontes oficiais.
+O Ollama exige Windows 10 22H2 ou superior (64 bits). A velocidade
+depende do processador e da RAM. Mantenha a janela do iniciador aberta.
+
+Conversas e planilhas usam o Llama local por padrao. Planilhas complexas
+podem exigir revisao: o modelo 1B nao tem a capacidade de uma IA grande.
+Clima, analise de imagens por IA externa e algumas vozes precisam de
+internet. A voz do Windows em portugues funciona quando instalada.
+O perfil do JARVIS Desktop e separado do site anterior; o site e seus
+dados nao sao apagados. A senha 00 e um bloqueio visual, nao seguranca
+de conta. O servidor do Desktop so escuta no endereco local 127.0.0.1.
+
+Para fechar, feche a janela do JARVIS e depois a do iniciador.
+O Ollama pode continuar em segundo plano.
