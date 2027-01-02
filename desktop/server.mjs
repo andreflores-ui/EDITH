@@ -1,16 +1,41 @@
-// Local-only bridge: no cloud calls, no model downloads, no arbitrary paths or upstream URLs.
+// Local-only bridge: Ollama and Piper. No external synthesis or arbitrary paths.
 import http from 'node:http';
-import {readFile} from 'node:fs/promises';
+import {readFile,mkdtemp,rm,stat} from 'node:fs/promises';
 import {fileURLToPath} from 'node:url';
 import {resolve,dirname,join} from 'node:path';
 import {spawn} from 'node:child_process';
 import {existsSync} from 'node:fs';
-import {totalmem} from 'node:os';
+import {totalmem,tmpdir} from 'node:os';
 import {Readable} from 'node:stream';
 const here=dirname(fileURLToPath(import.meta.url));
 const project=resolve(here,'..'), MODEL='llama3.2:1b', PORT=17892;
 const ADVANCED='llama3.2:3b';
-const VALID_VOICE=/^[a-zA-Z0-9_-]{8,100}$/;
+const voiceHome=process.env.LOCALAPPDATA?join(process.env.LOCALAPPDATA,'JARVIS','voice-v1'):null;
+const piper=voiceHome&&join(voiceHome,'runtime','piper.exe');
+const voiceModel=voiceHome&&join(voiceHome,'pt_BR-faber-medium.onnx');
+const voiceReady=()=>!!(piper&&existsSync(piper)&&existsSync(voiceModel)&&existsSync(voiceModel+'.json'));
+export async function synthesizeLocal(text,{signal,tone='deep'}={}){
+ if(!voiceReady())throw Error('Voz neural local ainda não está instalada.');
+ if(signal?.aborted)throw Error('Síntese cancelada.');
+ const dir=await mkdtemp(join(tmpdir(),'jarvis-voice-')),wav=join(dir,'speech.wav');
+ try{
+  await new Promise((resolve,reject)=>{
+   const child=spawn(piper,['--model',voiceModel,'--config',voiceModel+'.json','--output_file',wav,'--length_scale',tone==='bass'?'0.91':'0.89','--sentence_silence','0.13','--noise_scale','0.62','--noise_w','0.75'],{cwd:dirname(piper),windowsHide:true,stdio:['pipe','ignore','ignore']});
+   const abort=()=>child.kill();
+   signal?.addEventListener('abort',abort,{once:true});if(signal?.aborted)abort();
+   child.on('error',reject);
+   child.on('close',code=>{signal?.removeEventListener('abort',abort);if(signal?.aborted||code!==0)reject(Error('O motor de voz local não conseguiu concluir a síntese.'));else resolve()});
+   child.stdin.on('error',()=>{});
+   child.stdin.end(text.replace(/[\r\n]+/g,' ')+'\n','utf8');
+  });
+  const size=(await stat(wav)).size;
+  if(size<44||size>48*1024*1024)throw Error('Áudio local inválido.');
+  const audio=await readFile(wav);
+  if(audio.toString('ascii',0,4)!=='RIFF'||audio.toString('ascii',8,12)!=='WAVE')throw Error('Áudio local inválido.');
+  return audio;
+ }finally{await rm(dir,{recursive:true,force:true}).catch(()=>{})}
+}
+
 const files=new Map([['/','index.html'],['/index.html','index.html'],['/local.js','local.js'],['/router.mjs','router.mjs'],['/spreadsheet.mjs','spreadsheet.mjs'],['/armor.mjs','armor.mjs'],['/cinema.mjs','cinema.mjs']]);
 const json=(res,status,data)=>{if(res.destroyed)return;res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data))};
 async function readJSON(req){
@@ -18,16 +43,15 @@ async function readJSON(req){
  for await(const part of req){length+=part.length;if(length>128*1024)throw Error('Pedido muito grande.');parts.push(part)}
  return JSON.parse(Buffer.concat(parts).toString('utf8'));
 }
-export function createJarvisServer({port=PORT,upstream='http://127.0.0.1:11434',root=project,voiceFetch=fetch}={}){
+export function createJarvisServer({port=PORT,upstream='http://127.0.0.1:11434',root=project,voiceSynth=synthesizeLocal}={}){
  const host='127.0.0.1:'+port, origin='http://'+host;
- let pulling=false;
+ let pulling=false,voiceJob=null;
  const server=http.createServer(async(req,res)=>{
   if(req.headers.host!==host)return json(res,403,{error:'Endereço inválido.'});
   if(req.headers.origin&&req.headers.origin!==origin)return json(res,403,{error:'Origem não autorizada.'});
   const url=new URL(req.url,origin);
-  if(url.pathname==='/api/desktop/status'&&req.method==='GET')return json(res,200,{jarvis:true,model:MODEL});
-  // Optional cloud speech: the key is sent only to ElevenLabs, never stored or logged.
-  if(['/api/desktop/voices','/api/desktop/voice','/api/desktop/pull','/api/desktop/models'].includes(url.pathname)&&req.method==='POST'){
+  if(url.pathname==='/api/desktop/status'&&req.method==='GET')return json(res,200,{jarvis:true,model:MODEL,voice:voiceReady()});
+  if(['/api/desktop/voice','/api/desktop/pull','/api/desktop/models'].includes(url.pathname)&&req.method==='POST'){
    if(req.headers['x-jarvis-local']!=='1'||!String(req.headers['content-type']).startsWith('application/json')||req.headers.origin!==origin)return json(res,403,{error:'Consulta externa bloqueada.'});
    let body;try{body=await readJSON(req)}catch{return json(res,400,{error:'Pedido inválido.'})}
    if(!body||typeof body!=='object')return json(res,400,{error:'Pedido inválido.'});
@@ -51,23 +75,14 @@ export function createJarvisServer({port=PORT,upstream='http://127.0.0.1:11434',
      }finally{pulling=false}
      return;
     }
-    if(typeof body.key!=='string'||!/^[a-zA-Z0-9_-]{15,200}$/.test(body.key))return json(res,400,{error:'Informe uma chave ElevenLabs válida.'});
-    const headers={'xi-api-key':body.key,'Content-Type':'application/json'};
-    if(url.pathname.endsWith('/voices')){
-     const r=await voiceFetch('https://api.elevenlabs.io/v2/voices?search=Jarvis&page_size=100', {headers,signal:ctrl.signal,redirect:'error'});
-     if(!r.ok)throw Error(r.status===401||r.status===403?'Chave sem autorização para listar vozes.':'ElevenLabs indisponível.');
-     const data=await r.json();
-     const voices=(data.voices||[]).filter(v=>typeof v.name==='string'&&/\bjarvis\b/i.test(v.name)&&VALID_VOICE.test(v.voice_id)).map(v=>({id:v.voice_id,name:v.name.slice(0,100),pt:v.labels?.language==='pt'||v.verified_languages?.some?.(x=>x.language==='pt')||false}));
-     voices.sort((a,b)=>Number(b.pt)-Number(a.pt)||Number(/^jarvis$/i.test(b.name))-Number(/^jarvis$/i.test(a.name)));
-     return json(res,200,{voices});
-    }
-    if(!VALID_VOICE.test(body.voice||'')||typeof body.text!=='string'||!body.text.trim()||body.text.length>10000)return json(res,400,{error:'Voz ou texto inválido.'});
-    const r=await voiceFetch('https://api.elevenlabs.io/v1/text-to-speech/'+body.voice+'?output_format=mp3_44100_128',{method:'POST',headers,body:JSON.stringify({text:body.text,model_id:'eleven_flash_v2_5',language_code:'pt',voice_settings:{stability:0.57,similarity_boost:0.75}}),signal:ctrl.signal,redirect:'error'});
-    if(!r.ok)throw Error(r.status===401||r.status===403||r.status===429?'A voz não está autorizada ou os créditos do ElevenLabs acabaram.':'ElevenLabs indisponível.');
-    const audio=Buffer.from(await r.arrayBuffer());
-    if(!audio.length||audio.length>32*1024*1024)throw Error('Áudio inválido.');
-    if(res.destroyed)return;
-    res.writeHead(200,{'Content-Type':'audio/mpeg','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(audio);
+    if(typeof body.text!=='string'||!body.text.trim()||body.text.length>1500)return json(res,400,{error:'Texto inválido.'});
+    if(voiceJob&&!voiceJob.signal.aborted)return json(res,409,{error:'A voz local está ocupada.'});
+    voiceJob=ctrl;
+    try{
+     const audio=await voiceSynth(body.text,{signal:ctrl.signal,tone:['deep','medium','bass'].includes(body.tone)?body.tone:'deep'});
+     if(res.destroyed)return;
+     res.writeHead(200,{'Content-Type':'audio/wav','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(audio);
+    }finally{if(voiceJob===ctrl)voiceJob=null}
    }catch(e){if(res.headersSent){res.destroy();return}json(res,502,{error:e.name==='AbortError'?'Operação cancelada ou demorada.':e.message==='fetch failed'?'Serviço indisponível.':e.message||'Falha na operação.'})}
    finally{clearTimeout(timer);res.off('close',cancel)}
    return;

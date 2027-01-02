@@ -238,14 +238,8 @@ body:has(dialog[open]) .coreRing{animation-play-state:paused}
 <select id="tone" style="display:block;width:100%;margin-top:6px;padding:11px;background:#06172d;color:#e4f2ff;border:1px solid #265680;border-radius:9px;font:inherit">
 <option value="medium">Médio</option><option value="deep" selected>Grave</option><option value="bass">Mais grave</option>
 </select></label>
-<label>Modo de síntese<select id="voiceMode" style="display:block;width:100%;margin-top:6px;padding:11px;background:#06172d;color:#e4f2ff;border:1px solid #265680;border-radius:9px;font:inherit"><option value="auto">Automático · voz natural quando disponível</option><option value="local">Faber · voz local</option></select></label>
-<div id="elevenPanel" hidden>
-<p><strong>JARVIS · voz neural ElevenLabs</strong></p>
-<p>Busca automaticamente a voz Jarvis nas vozes salvas na sua conta. O texto a ser falado é enviado ao ElevenLabs, que pode consumir créditos; vozes da biblioteca podem exigir plano pago. A chave fica apenas nesta sessão.</p>
-<a href="https://elevenlabs.io/app/voice-library" target="_blank" rel="noopener">Buscar Jarvis na biblioteca ↗</a>
-<label>Chave API ElevenLabs<input type="password" id="elevenKey" autocomplete="off" placeholder="Cole a chave aqui, nunca no chat"></label>
-<button id="elevenConnect">Conectar e selecionar Jarvis</button><button id="elevenDisconnect" hidden>Desconectar voz online</button>
-<p id="elevenStatus" role="status">Voz online não conectada.</p></div>
+<label id="voiceModeLabel">Modo de síntese<select id="voiceMode" style="display:block;width:100%;margin-top:6px;padding:11px;background:#06172d;color:#e4f2ff;border:1px solid #265680;border-radius:9px;font:inherit"><option value="auto">Automático · voz natural quando disponível</option><option value="local">Faber · voz local</option></select></label>
+<p id="desktopVoiceInfo" hidden>Voz neural JARVIS · integrada ao aplicativo. Sem conta, chave ou créditos. Se a voz neural estiver indisponível, a voz do Windows será usada.</p>
 <button id="testVoice">▷　Testar voz</button>
 <p role="status" id="provider">Faber • Português do Brasil</p>
 <button id="toggle"></button></details>
@@ -549,10 +543,11 @@ function mode(){
 }
 const sources=new Set();
 let engine, context=vault.audio, queue=Promise.resolve();
-let elevenKey="",elevenVoice=null,voiceAbort=null,elevenBlocked=false;
+let voiceAbort=null;
 // One shared voice chain keeps the same timbre across sentence boundaries.
 let voiceBus;
-const tones={medium:1.055,deep:1.035,bass:.995};
+const tones={medium:1.14,deep:1.10,bass:1.065};
+const nativeTones={medium:1.025,deep:.995,bass:.97};
 // Measure only active speech so longer pauses do not increase the volume.
 function speechGain(samples,rate){
  const size=Math.max(1,Math.round(rate*.04)),energy=[];
@@ -572,8 +567,8 @@ function speechGain(samples,rate){
 function voiceOutput(){
  if(voiceBus)return voiceBus;
  const body=context.createBiquadFilter(),soft=context.createBiquadFilter();
- body.type='peaking';body.frequency.value=155;body.Q.value=.8;body.gain.value=2.4;
- soft.type='highshelf';soft.frequency.value=4300;soft.gain.value=-1.2;
+ body.type='peaking';body.frequency.value=155;body.Q.value=.8;body.gain.value=1.7;
+ soft.type='highshelf';soft.frequency.value=4300;soft.gain.value=-.5;
  const level=context.createDynamicsCompressor();
  level.threshold.value=-20;level.knee.value=14;level.ratio.value=3;
  level.attack.value=.009;level.release.value=.22;
@@ -607,7 +602,7 @@ function nativeVoice(){
 }
 function preferredVoice(){
  const v=nativeVoice();
- if(desktopMode&&profile.voiceMode!=='local')return v||synth?.getVoices().find(x=>/^pt[-_]BR$/i.test(x.lang));
+ if(desktopMode)return v||synth?.getVoices().find(x=>/^pt[-_]BR$/i.test(x.lang));
  return profile.voiceMode!=='local'&&v&&/natural|premium|enhanced|neural|aprimorada|melhorada/i.test(v.name)?v:null;
 }
 function reveal(id){
@@ -685,7 +680,7 @@ function backup(text,id,voice=null){
   if(id!==version)return;
   if(index===chunks.length)return finishSpeech(id);
   const u=new SpeechSynthesisUtterance(chunks[index++]);
-  u.lang='pt-BR';u.voice=v;u.rate=1.04;u.pitch={medium:1,deep:.97,bass:.92}[profile.tone];
+  u.lang='pt-BR';u.voice=v;u.rate=1.14;u.pitch={medium:1,deep:.96,bass:.92}[profile.tone];
   u.onstart=()=>{if(id===version){voiceImpulse=1;voiceStarted(id)}};
   u.onboundary=()=>{if(id===version)voiceImpulse=1};
   u.onend=next;
@@ -709,7 +704,7 @@ function deadline(p,ms){
  return Promise.race([p,new Promise((_,reject)=>{timer=setTimeout(reject,ms)})]).finally(()=>clearTimeout(timer));
 }
 function playClip(buffer,id,next,last,provider="Faber • Português do Brasil"){
- const voiceRate=provider.startsWith("ElevenLabs")?1:tones[profile.tone];
+ const voiceRate=provider.startsWith("JARVIS")?nativeTones[profile.tone]:tones[profile.tone];
    const node=context.createBufferSource();
    node.buffer=buffer;node.playbackRate.value=voiceRate;const trim=context.createGain();
    trim.gain.value=speechGain(buffer.getChannelData(0),buffer.sampleRate);
@@ -718,13 +713,13 @@ function playClip(buffer,id,next,last,provider="Faber • Português do Brasil")
    const samples=buffer.getChannelData(0);
    let skip=0;
    while(skip<samples.length&&Math.abs(samples[skip])<.003)skip++;
-   const offset=Math.max(0,Math.min(skip/buffer.sampleRate-.025,.35,buffer.duration-.01));
+   const offset=Math.max(0,Math.min(skip/buffer.sampleRate-.045,.35,buffer.duration-.01));
    let end=samples.length;
     while(end>skip&&Math.abs(samples[end-1])<.003)end--;
-    const finish=Math.max(offset+.01,Math.min(buffer.duration,end/buffer.sampleRate+.07));
+    const finish=Math.max(offset+.01,Math.min(buffer.duration,end/buffer.sampleRate+.095));
     const duration=Math.max(.01,finish-offset);
     const start=Math.max(context.currentTime,next);
-    next=start+duration/voiceRate+.025;
+    next=start+duration/voiceRate+.045;
 
    sources.add(node);
    node.onended=()=>{sources.delete(node);node.disconnect();if(last&&id===version)finishSpeech(id)};
@@ -738,22 +733,33 @@ async function desktopPost(path,body,signal){
  if(!response.ok){const err=await response.json().catch(()=>({}));throw Error(err.error||'Serviço indisponível.')}
  return response;
 }
-async function elevenSpeak(text,id){
+async function localVoiceBlob(text,tone,signal){
+ return desktopPost('voice',{text,tone},signal);
+}
+async function localVoiceSpeak(text,id){
  const ctrl=voiceAbort=new AbortController();let next=0,index=0;
- const chunks=speechParts(text,8500);
+ // Short answers are synthesized whole. For long answers, start on a complete
+ // short sentence, then prepare larger sections while the first is playing.
+ const chunks=text.length<=420?[text]:speechParts(text,300).flatMap((part,i,all)=>i===0?[part]:i%2===1?[part+(all[i+1]?' '+all[i+1]:'')]:[]);
  try{
   for(;index<chunks.length;index++){
-   const r=await desktopPost('voice',{key:elevenKey,voice:elevenVoice.id,text:chunks[index]},ctrl.signal);
-   const buffer=await context.decodeAudioData(await r.arrayBuffer());
    if(id!==version||ctrl.signal.aborted)return true;
+   const tone=profile.tone,cacheKey='desktop:'+tone+':'+chunks[index];
+   let buffer=clips.get(cacheKey);
+   if(!buffer){
+    const r=await localVoiceBlob(chunks[index],tone,ctrl.signal);
+    buffer=await context.decodeAudioData(await r.arrayBuffer());
+    if(id!==version||ctrl.signal.aborted)return true;
+    if(clips.size>=12)clips.delete(clips.keys().next().value);
+    clips.set(cacheKey,buffer);
+   }
    if(context.state!=='running')await deadline(context.resume(),2500);
    if(id!==version)return true;
-   next=playClip(buffer,id,next,index===chunks.length-1,'ElevenLabs • '+elevenVoice.name);
+   next=playClip(buffer,id,next,index===chunks.length-1,'JARVIS • Neural local');
   }
   return true;
- }catch(e){
+ }catch{
   if(id!==version||ctrl.signal.aborted)return true;
-  elevenBlocked=true;$('elevenStatus').textContent='Voz online indisponível: '+e.message+' Usando alternativa local. Reconecte para tentar novamente.';
   if(index>0){const rest=chunks.slice(index).join(' ');setTimeout(()=>{if(id===version){release();backup(rest,id)}},Math.max(0,(next-context.currentTime)*1000));return true}
   return false;
  }finally{if(voiceAbort===ctrl)voiceAbort=null}
@@ -762,7 +768,7 @@ async function speak(message,id){
  const text=spokenText(message);
  if(!text){finishSpeech(id);return}
  voicePreparing=true;mode();
- if(desktopMode&&elevenVoice&&elevenKey&&!elevenBlocked&&profile.voiceMode!=='local'&&context&&context.state!=='closed'){if(await elevenSpeak(text,id))return;if(id!==version)return}
+ if(desktopMode&&context&&context.state!=='closed'){if(await localVoiceSpeak(text,id))return;if(id!==version)return}
  const natural=preferredVoice();
  if(natural)return backup(text,id,natural);
  if(!context||context.state==='closed')return backup(text,id);
@@ -841,22 +847,8 @@ function save(){
 refresh();
 if(!Object.hasOwn(tones,profile.tone))profile.tone='deep';
 profile.voiceMode=profile.voiceMode==='local'?'local':'auto';
-$('elevenPanel').hidden=!desktopMode;
-$('elevenConnect').onclick=async()=>{
- const key=$('elevenKey').value.trim();$('elevenKey').value='';
- if(!key){$('elevenStatus').textContent='Cole a chave API do ElevenLabs.';return}
- stop();$('elevenConnect').disabled=true;$('elevenStatus').textContent='Buscando voz Jarvis na conta…';
- try{
-  const r=await desktopPost('voices',{key},AbortSignal.timeout(45000)),data=await r.json();
-  if(!data.voices?.length)throw Error('Nenhuma voz Jarvis salva na conta. Abra a biblioteca, escolha uma voz autorizada e salve em Minhas vozes.');
-  elevenKey=key;elevenVoice=data.voices[0];elevenBlocked=false;
-  $('elevenStatus').textContent='Selecionada: '+elevenVoice.name+' • ElevenLabs. Use Testar voz para ouvir.';
-  $('elevenDisconnect').hidden=false;profile.voiceMode='auto';$('voiceMode').value='auto';prepared=null;save();
- }catch(e){$('elevenStatus').textContent=e.message}
- finally{$('elevenConnect').disabled=false}
-};
-$('elevenDisconnect').onclick=()=>{stop();elevenKey='';elevenVoice=null;elevenBlocked=false;prepared=null;$('elevenDisconnect').hidden=true;$('elevenStatus').textContent='Voz online desconectada.'};
-
+$('desktopVoiceInfo').hidden=!desktopMode;
+$('voiceModeLabel').hidden=desktopMode;
 $('voiceMode').value=profile.voiceMode;
 $('voiceMode').onchange=()=>{profile.voiceMode=$('voiceMode').value;save();stop();prepared=null;if(!active)prepareOpening()};
 $('tone').value=profile.tone;
@@ -960,7 +952,7 @@ function externalGreeting(){
 }
 function openingKey(){
  const d=day();
- return JSON.stringify([d.greet,d.date,d.time,profile.place,agenda(),voiced,profile.voiceMode,externalGreeting()]);
+ return JSON.stringify([d.greet,d.date,d.time,profile.place,agenda(),voiced,profile.voiceMode,profile.tone,externalGreeting()]);
 }
 function readyOpening(key){
  return prepared?.key===key&&prepared.until>Date.now();
@@ -975,13 +967,21 @@ function prepareOpening(){
  if(!active){$('enter').hidden=true;$('state').textContent=hasVoice?'PREPARANDO SAUDAÇÃO':'CONSULTANDO TEMPO'}
  const promise=(async()=>{
   const decoder=window.OfflineAudioContext||window.webkitOfflineAudioContext;
-  const loading=hasVoice&&decoder&&!preferredVoice()?deadline(loadVoice(),90000).catch(()=>null):null;
+  const loading=hasVoice&&decoder&&!desktopMode&&!preferredVoice()?deadline(loadVoice(),90000).catch(()=>null):null;
   const [temp,session]=await Promise.all([weather(place),loading]);
   if(seq===warmSequence&&key!==openingKey()){preparing=null;return prepareOpening()}
   const tasks=taskCount?'Você tem '+taskCount+(taskCount===1?' tarefa':' tarefas')+' na agenda.':'Você não tem tarefas na agenda.';
   const time=(d.time.startsWith('01:')||d.time.startsWith('1:')?'Agora é ':'Agora são ')+d.time+'.';
   const text=spokenText(d.greet+' '+temp.speech+' '+time+' '+tasks+' '+external);
-  let buffer=null;
+  let buffer=null,provider='Faber • Português do Brasil';
+  if(desktopMode&&hasVoice&&decoder&&seq===warmSequence){
+   try{
+    const r=await localVoiceBlob(text,profile.tone,AbortSignal.timeout(45000));
+    const offline=new decoder(1,1,22050);
+    buffer=await offline.decodeAudioData(await r.arrayBuffer());
+    provider='JARVIS • Neural local';
+   }catch{}
+  }
   if(session&&seq===warmSequence){
    try{
     const job=queue.then(()=>seq===warmSequence?session.predict(text):null);
@@ -993,7 +993,7 @@ function prepareOpening(){
     }
    }catch{}
   }
-  const result={key,text,line:temp.line,plan,external,time:d.time,buffer,until:temp.until};
+  const result={key,text,line:temp.line,plan,external,time:d.time,buffer,provider,until:temp.until};
   if(seq===warmSequence){
    preparing=null;prepared=result;
    if(key!==openingKey())return prepareOpening();
@@ -1023,8 +1023,8 @@ async function brief(){
  $('card').hidden=true;
  if(!voiced){reveal(id);mode();return}
  $('mode').textContent='';
- if(desktopMode&&elevenVoice&&elevenKey&&!elevenBlocked&&profile.voiceMode!=='local')return speak(item.text,id);
- if(preferredVoice())return backup(item.text,id,preferredVoice());
+ if(!item.buffer&&preferredVoice())return backup(item.text,id,preferredVoice());
+ if(desktopMode&&!item.buffer&&context)return speak(item.text,id);
  if(!item.buffer||!context)return backup(item.text,id);
  try{
   if(context.state!=='running'){
@@ -1032,7 +1032,7 @@ async function brief(){
    await deadline(context.resume(),2500);
   }
   if(id!==version)return;
-  playClip(item.buffer,id,0,true);
+  playClip(item.buffer,id,0,true,item.provider);
  }catch{if(id===version)backup(item.text,id)}
 }
 let worker, pending, access='', aborter, externalAbort, installing=false;
@@ -2138,7 +2138,7 @@ $('opsWeather').onclick=()=>run('clima');
 $('opsAgenda').onclick=()=>run('minha agenda');
 $('opsMemory').onclick=()=>run('minhas memórias');
 $('opsSettings').onclick=$('opsSystem').onclick=()=>run('configurações');
-$('back').onclick=()=>{stop();elevenKey='';elevenVoice=null;return vault.lock()};
+$('back').onclick=()=>{stop();return vault.lock()};
 $('card').onclick=()=>{stop();$('card').hidden=true};
 $('help').onclick=()=>show('COMANDOS','Diga “Jarvis, abre as configurações”, “minha agenda”, “minhas memórias” ou “vamos criar vídeos”.',false);
 $('type').onclick=()=>{stop();$('typing').showModal();$('typed').focus()};

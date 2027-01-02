@@ -673,3 +673,19 @@ assert.equal(desktop.nodes.desktopTest.hidden,false);
 assert.match(desktop.run('externalGreeting()'),/Llama/);
 assert.equal(app().nodes.desktopTest.hidden,true);
 console.log('OK: desktop uses integrated model automatically, even with cloud authorization; public site stays unchanged');
+
+const desktopVoice=app(null,false,undefined,'',true),synthesized=[],played=[];
+desktopVoice.env.fetch=async(url,opts)=>{
+ if(url==='/api/desktop/voice'){synthesized.push(JSON.parse(opts.body));return {ok:true,arrayBuffer:async()=>new ArrayBuffer(12)}}
+ return {json:async()=>({current:{temperature_2m:22},daily:{temperature_2m_min:[14],temperature_2m_max:[24]}})};
+};
+desktopVoice.env.played=played;
+desktopVoice.run("context={state:'running',decodeAudioData:async()=>({duration:8})};playClip=(buffer,id,next,last,provider)=>{played.push({last,provider});return next+8}");
+const speech=Array.from({length:45},(_,i)=>'Esta é a frase '+i+' da resposta completa.').join(' ');
+desktopVoice.env.speech=speech;
+await desktopVoice.run("speak(speech,version)");
+assert.equal(synthesized.map(x=>x.text).join(' '),speech);
+assert(played.every(x=>x.provider==='JARVIS • Neural local'));
+assert.equal(played.at(-1).last,true);
+assert(!html.includes('ElevenLabs'));
+console.log('OK: automatic native voice, full speech, local provider and no cloud setup UI');
